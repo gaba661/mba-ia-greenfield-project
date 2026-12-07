@@ -1,11 +1,11 @@
 ---
 kind: phase
 name: phase-03-videos
-status: dirty
+status: clean
 issue_count: 0
 sources_mtime:
-  docs/phases/phase-03-videos/context.md: "2026-12-07T19:17:55-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T19:17:23-03:00"
+  docs/phases/phase-03-videos/context.md: "2026-12-07T19:23:29-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T19:21:51-03:00"
 issues:
   - id: IC-1
     status: resolved
@@ -104,7 +104,35 @@ advisories: []
 
 ### Inconsistencies
 
-_None open._ IC-1 resolved — see `## Resolved Issues`.
+_None._ The TD-18 revision (test env sets `S3_PUBLIC_ENDPOINT` to the internal storage host) is consistent with TD-04: both S3 clients stay wired, browser-facing URLs still use the public client outside tests, and the worker's source-read URL is still signed with the internal client (TD-04, TD-14). TD-09 (stale drafts marked `failed`) and TD-08 (failed size check at Complete) fill in the `draft → failed` edge of TD-10's lifecycle without contradicting it. Every TD that pins npm packages lists them in its Libraries line.
+
+### Ambiguities
+
+_None._ All 9 capability bullets can be split into concrete SIs. The open parameters (TTLs, part size, size limit, persisted metadata, thumbnail frame policy, access rule for streaming and download) are each set by a TD or a revision.
+
+### Missing Decisions
+
+_None._ All 9 capability bullets map to ≥1 TD in `## Capability Coverage`. The HTTP error format for `nestjs-project` is already set by `phase-02-auth/TD-07`. Decisão #29 (contract sync) does not fire because the UI inventory is deferred. In any case, the FE↔BE contract strategy is inherited from `openapi-docs-nestjs/TD-02`.
+
+### Dependency Gaps
+
+_None._ Phases 01/02 deliver the prerequisites: authenticated users and channels, the error envelope, namespaced config and the TypeORM setup. Inside the phase, the order (storage and queue services → upload/draft → processing/thumbnail → URL → streaming/download) follows the capability list.
+
+### Inherited Constraint Conflicts
+
+_None._ None of the 18 decided current-scope TDs conflicts with an inherited convention or TD. The new env keys (`S3_*`, `UPLOAD_*`, `STREAM_URL_TTL_SECONDS`, `WORKER_SOURCE_URL_TTL_SECONDS`, worker concurrency, Redis) must follow the `registerAs` per-domain config and Joi validation conventions from phase 01, plus the Docker service-name networking rule. The TD-18 test override (`http://storage:9000`) uses the service name, as that rule requires. Direct browser ↔ storage transfer (TD-07, TD-17) is compatible with the strict-BFF model in `phase-02-auth-frontend/TD-01`, which covers NestJS calls only. TD-18's real-infra policy is one of the two options the inherited testing requirement for storage side effects allows ("real capture service or local adapter").
+
+### Unresolved Open Questions
+
+_None._ No TD is `pending`, and the UI inventory has no open questions (inventory deferred).
+
+### UI Coverage Gaps
+
+_None._ The UI inventory is deferred (`_No screen inventory — UI↔API sync deferred._`), so Check 7 does not apply.
+
+_Check 8 (cross-slice coverage) suppressed: Phase 03 has a single slice (`phase-03-videos`). No custom rules loaded (`docs/rules/plan-validate/` absent)._
+
+## Resolved Issues`.
 
 ### Ambiguities
 
