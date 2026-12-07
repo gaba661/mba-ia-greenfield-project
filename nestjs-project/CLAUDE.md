@@ -121,6 +121,7 @@ These settings are required in `package.json` (jest config) and `test/jest-e2e.j
 
 - `setupFiles: ["dotenv/config"]` — without this, `.env` is not loaded inside the Jest process. `DB_HOST`, `JWT_SECRET`, etc. fall back to undefined or to the host's `localhost`, breaking container-to-container DNS.
 - `testRegex: '.*\\.(spec|integration-spec)\\.ts$'` — covers both unit (`*.spec.ts`) and integration (`*.integration-spec.ts`) suffixes.
+- `maxWorkers: 1` (in both configs) — integration and e2e suites share one database, so plain `npm test` and `npm run test:e2e` must run suites one at a time (same effect as `--runInBand`).
 
 Do not add new test-file suffixes; if a new test type is needed, update the regex deliberately.
 
