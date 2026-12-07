@@ -3,11 +3,12 @@ kind: phase
 name: phase-03-videos
 sources_mtime:
   docs/project-plan.md: "2026-12-07T17:10:50-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T18:30:14-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T19:10:51-03:00"
   docs/decisions/technical-decisions-openapi-docs-nestjs.md: "2026-12-07T18:37:38-03:00"
   docs/phases/phase-01-configuracao-base/context.md: "2026-12-07T18:37:38-03:00"
   docs/phases/phase-02-auth/context.md: "2026-12-07T18:37:38-03:00"
   docs/phases/phase-02-auth-frontend/context.md: "2026-12-07T18:37:38-03:00"
+  docs/phases/phase-03-videos/library-refs.md: "2026-12-07T19:12:17-03:00"
   .claude/skills/testing-guide-nestjs-project/SKILL.md: "2026-12-07T17:10:50-03:00"
 ---
 
@@ -48,24 +49,26 @@ sources_mtime:
 
 | Ref | Source | Scope | Topic | Status | Decision | Libraries |
 |-----|--------|-------|-------|--------|----------|-----------|
-| phase-03-videos/TD-01 | phase | Backend | Queue Technology for Background Processing | decided | A (BullMQ + Redis via `@nestjs/bullmq`) | — |
+| phase-03-videos/TD-01 | phase | Backend | Queue Technology for Background Processing | decided | A (BullMQ + Redis via `@nestjs/bullmq`) | @nestjs/bullmq@^12.0.2, bullmq@^6 |
+|     └─ Last revision: 2026-12-07 — Libraries line filled with `@nestjs/bullmq@^12.0.2, bullmq@^6`, the versions pi… | | | | | | |
 | phase-03-videos/TD-02 | phase | Backend | Object Storage Server Image (local S3-compatible) | decided | A (Pigsty-maintained MinIO fork, fixed tag) | — |
-| phase-03-videos/TD-03 | phase | Backend | S3 Client Library | pending | — | — |
-| phase-03-videos/TD-04 | phase | Backend | Presigning Endpoint — Internal vs Public Storage Host | pending | — | — |
-| phase-03-videos/TD-05 | phase | Backend | Bucket and Object Key Layout | pending | — | — |
-| phase-03-videos/TD-06 | phase | Backend | Bucket Provisioning and CORS Configuration | pending | — | — |
-| phase-03-videos/TD-07 | phase | Cross-layer | Upload Protocol for Files up to 10 GB | pending | — | — |
-| phase-03-videos/TD-08 | phase | Cross-layer | Multipart Part Size, Upload Size Limit and Part-URL Presign… | pending | — | — |
-| phase-03-videos/TD-09 | phase | Backend | Cleanup of Abandoned Multipart Uploads and Stale Drafts | pending | — | — |
-| phase-03-videos/TD-10 | phase | Cross-layer | Video Status Lifecycle and Draft Pre-registration | pending | — | — |
-| phase-03-videos/TD-11 | phase | Backend | Processing Failure Handling — Retries, Idempotency and Lost… | pending | — | — |
-| phase-03-videos/TD-12 | phase | Backend | Video Worker Runtime Topology | pending | — | — |
-| phase-03-videos/TD-13 | phase | Backend | Media Tooling — Metadata Extraction and Thumbnail Generation | pending | — | — |
-| phase-03-videos/TD-14 | phase | Backend | How the Worker Reads the Source Object | pending | — | — |
-| phase-03-videos/TD-15 | phase | Cross-layer | Accepted Input Formats and Playback Compatibility | pending | — | — |
-| phase-03-videos/TD-16 | phase | Cross-layer | Unique Public Video Identifier (URL Strategy) | pending | — | — |
-| phase-03-videos/TD-17 | phase | Cross-layer | Streaming and Download Delivery | pending | — | — |
-| phase-03-videos/TD-18 | phase | Backend | Test Infrastructure for Storage, Queue and Media Processing | pending | — | — |
+|     └─ Last revision: 2026-12-07 — Image confirmed as `pgsty/silo:RELEASE.2026-12-07T07-00-00Z`, the fork's current… | | | | | | |
+| phase-03-videos/TD-03 | phase | Backend | S3 Client Library | decided | A (AWS SDK v3: `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`) | @aws-sdk/client-s3@^3.1186.0, @aws-sdk/s3-request-presigner@^3.1186.0 |
+| phase-03-videos/TD-04 | phase | Backend | Presigning Endpoint — Internal vs Public Storage Host | decided | A (two S3 clients: internal I/O + public signing) | — |
+| phase-03-videos/TD-05 | phase | Backend | Bucket and Object Key Layout | decided | A (one private bucket, `videos/{videoId}/…`) | — |
+| phase-03-videos/TD-06 | phase | Backend | Bucket Provisioning and CORS Configuration | decided | A (one-shot Compose init with `mcli`, per-bucket CORS) | — |
+| phase-03-videos/TD-07 | phase | Cross-layer | Upload Protocol for Files up to 10 GB | decided | A (presigned multipart, direct to storage) | — |
+| phase-03-videos/TD-08 | phase | Cross-layer | Multipart Part Size, Upload Size Limit and Part-URL Presign… | decided | A (fixed 64 MiB parts, batched ~1 h part URLs) | — |
+| phase-03-videos/TD-09 | phase | Backend | Cleanup of Abandoned Multipart Uploads and Stale Drafts | decided | A (hourly BullMQ sweeper + storage expiry backstop) | — |
+| phase-03-videos/TD-10 | phase | Cross-layer | Video Status Lifecycle and Draft Pre-registration | decided | A (`draft → processing → ready \| failed`) | — |
+| phase-03-videos/TD-11 | phase | Backend | Processing Failure Handling — Retries, Idempotency and Lost… | decided | A (BullMQ-native semantics + periodic reconciliation) | — |
+| phase-03-videos/TD-12 | phase | Backend | Video Worker Runtime Topology | decided | A (separate `video-worker` Compose service, same image) | — |
+| phase-03-videos/TD-13 | phase | Backend | Media Tooling — Metadata Extraction and Thumbnail Generation | decided | A (spawn system `ffprobe`/`ffmpeg`) | — |
+| phase-03-videos/TD-14 | phase | Backend | How the Worker Reads the Source Object | decided | A (presigned GET URL as ffmpeg input) | — |
+| phase-03-videos/TD-15 | phase | Cross-layer | Accepted Input Formats and Playback Compatibility | decided | A (browser-playable allowlist, validated by ffprobe) | — |
+| phase-03-videos/TD-16 | phase | Cross-layer | Unique Public Video Identifier (URL Strategy) | decided | B (11-char base64url `public_id`) | — |
+| phase-03-videos/TD-17 | phase | Cross-layer | Streaming and Download Delivery | decided | A (presigned GET URLs; storage serves Range/206) | — |
+| phase-03-videos/TD-18 | phase | Backend | Test Infrastructure for Storage, Queue and Media Processing | decided | A (real Compose infra, test bucket + BullMQ prefix) | — |
 
 _Source files:_
 
@@ -90,11 +93,97 @@ _Source files:_
 ### phase-03-videos/TD-01
 
 **Recommendation:** It has the richest built-in support for what TD-09/TD-11 need (deterministic `jobId`, attempts/backoff, stalled recovery, job schedulers) behind an official Nest module that is confirmed compatible with Nest 11. Redis is a small, well-understood addition to Compose. Pin `@nestjs/bullmq@^12.0.2` + `bullmq@^6`. Pin Redis to a **fixed tag**, e.g. `redis:8.12.1` (GA on Docker Hub, 2026-12-05; no `latest`), started with `--maxmemory-policy noeviction --appendonly yes`. B is the credible "no new service" alternative, but it is too new to bet the phase on.
-**Libraries:** —
+**Libraries:** @nestjs/bullmq@^12.0.2, bullmq@^6
+
+**Revisions:**
+- 2026-12-07 — Libraries line filled with `@nestjs/bullmq@^12.0.2, bullmq@^6`, the versions pinned in the Recommendation; the Redis image tag stays in the prose as infrastructure (IC-1). Rationale: Libraries line omitted when the decision was recorded.
 
 ### phase-03-videos/TD-02
 
-**Recommendation:** pinned to `pgsty/silo:RELEASE.2026-12-07T07-00-00Z`. It is the same Pigsty fork the user chose, under its current name. Pinning `pgsty/minio:RELEASE.2026-08-04T00-00-00Z` (the last tag under the old name) would **lack per-bucket CORS**, which TD-06 depends on, and miss the Aug–Dec 2026 security releases.
+**Recommendation:** **Option A, pinned to `pgsty/silo:RELEASE.2026-12-07T07-00-00Z`**. It is the same Pigsty fork the user chose, under its current name. Pinning `pgsty/minio:RELEASE.2026-08-04T00-00-00Z` (the last tag under the old name) would **lack per-bucket CORS**, which TD-06 depends on, and miss the Aug–Dec 2026 security releases.
+**Libraries:** —
+
+**Revisions:**
+- 2026-12-07 — Image confirmed as `pgsty/silo:RELEASE.2026-12-07T07-00-00Z`, the fork's current name (`pgsty/minio` stopped at `RELEASE.2026-08-04T00-00-00Z` and lacks per-bucket CORS). Rationale: confirmed by the user when deciding TD-06 Option A, which needs per-bucket CORS (SILO ≥ `RELEASE.2026-09-03T13-18-01Z`).
+
+### phase-03-videos/TD-03
+
+**Recommendation:** It is the reference client for the production target, presigns every multipart command, and its two MinIO-specific settings are well documented. B's only advantage (a terser API) is outweighed by its uncertain maintenance.
+**Libraries:** @aws-sdk/client-s3@^3.1186.0, @aws-sdk/s3-request-presigner@^3.1186.0
+
+### phase-03-videos/TD-04
+
+**Recommendation:** It is the only option that keeps the Compose service-name rule, survives port overrides, and keeps bytes off the API. Canonical env keys (Joi schema + `compose.yaml` + `.env.example` must agree): `S3_ENDPOINT`, `S3_PUBLIC_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET`.
+**Libraries:** —
+
+### phase-03-videos/TD-05
+
+**Recommendation:** Keying by the internal video UUID makes collisions impossible by construction and keeps each video self-contained. Fully private access avoids pre-empting Phase 04's visibility rules. A public thumbnail prefix can be added later if listing performance demands it. Only the original file is stored (no renditions, see TD-15), which keeps storage at ~1× the uploaded size.
+**Libraries:** —
+
+### phase-03-videos/TD-06
+
+**Recommendation:** It keeps admin operations out of the app and expresses CORS in the same per-bucket form AWS S3 uses. It runs idempotently with every `docker compose up`, which satisfies the acceptance criterion that new infra comes up with the backend. Fall back to C only if TD-02's image stays on `pgsty/minio`. The init service also creates the test bucket used by TD-18.
+**Libraries:** —
+
+### phase-03-videos/TD-07
+
+**Recommendation:** It is the only option that keeps the API out of the data path *and* supports resume, both explicit requirements. The extra endpoints are thin, and the architecture diagram already draws Frontend → Object Storage. The `uploadId` is never trusted from the client: it is looked up from the video row owned by the authenticated user (existing JWT guard, phase-02-auth/TD-02).
+**Libraries:** —
+
+### phase-03-videos/TD-08
+
+**Recommendation:** Fixed 64 MiB parts with batched ~1 h URLs keep the contract trivial for both sides and keep resume cheap. **Size limit:** max **10 GiB = 10,737,418,240 bytes**, declared at initiate (reject above). Enforced at Complete via `HeadObject.ContentLength == declared size ≤ limit`. On mismatch: delete the object and fail the upload, because presigned part URLs cannot bound bytes on their own. Part size, max size and URL TTL are env-configurable (`UPLOAD_PART_SIZE_BYTES`, `UPLOAD_MAX_SIZE_BYTES`, `UPLOAD_PART_URL_TTL_SECONDS`).
+**Libraries:** —
+
+### phase-03-videos/TD-09
+
+**Recommendation:** with storage-side expiry kept as a backstop. Set SILO's `MINIO_API_STALE_UPLOADS_EXPIRY` **longer** than the app TTL (e.g. 48 h vs 24 h) so the sweeper always runs first and records the DB state. Marking `failed` rather than deleting keeps an auditable trail; deleting failed drafts is a Phase 04 management feature.
+**Libraries:** —
+
+### phase-03-videos/TD-10
+
+**Recommendation:** It follows the capability and the challenge vocabulary with the least schema. The naming overlap is contained by one rule recorded here: **Phase 04 publication is a separate column, not new enum values.** Transitions are performed with conditional updates (`… WHERE status = <expected>`) so concurrent or repeated events are idempotent (TD-11). The draft row (with its public ID, TD-16) is created in the initiate request, before any byte is uploaded.
+**Libraries:** —
+
+### phase-03-videos/TD-11
+
+**Recommendation:** BullMQ already provides dedup, retries, unrecoverable errors and stall recovery. Combined with deterministic output keys and conditional transitions it makes processing idempotent, and a single reconciliation sweep closes the commit → enqueue gap without an outbox. Spawning ffmpeg as a child process (TD-13) keeps the worker's event loop free, so lock renewal does not stall during long jobs (BullMQ docs: stalls come from a blocked event loop).
+**Libraries:** —
+
+### phase-03-videos/TD-12
+
+**Recommendation:** It is the diagram's topology at the lowest cost: the same codebase and image, a different entrypoint, a Nest application context (available in v11) instead of an HTTP server. Installing ffmpeg in the shared dev image resolves "where must ffprobe/ffmpeg exist" for both the worker and the integration tests. Worker concurrency is env-configurable (default 1).
+**Libraries:** —
+
+### phase-03-videos/TD-13
+
+**Recommendation:** Two well-defined commands do not justify a wrapper, especially the archived one. A small typed adapter (`MediaProbe`/`ThumbnailRenderer`) over `spawn` keeps the worker testable and the event loop free. **Thumbnail frame policy:** frame at 10 % of the duration (falling back to the first frame for very short videos), scaled to 1280 px wide, aspect preserved, JPEG.
+**Libraries:** —
+
+### phase-03-videos/TD-14
+
+**Recommendation:** It is the only option whose cost does not grow with the 10 GB worst case, and Range support covers the `moov`-at-end layout. B is the fallback if a codec/container proves unreliable over HTTP during implementation.
+**Libraries:** —
+
+### phase-03-videos/TD-15
+
+**Recommendation:** It keeps the promise that `ready` means playable without adding transcoding to a phase that does not ask for it. Transcoding/adaptive streaming (C, or HLS in TD-17) is recorded as a **future enhancement**, not part of Phase 03.
+**Libraries:** —
+
+### phase-03-videos/TD-16
+
+**Recommendation:** It delivers the short, non-guessable URL the plan asks for. The unique index provides the "sem conflito" guarantee at the database level rather than relying on probability. No new dependency is needed.
+**Libraries:** —
+
+### phase-03-videos/TD-17
+
+**Recommendation:** It satisfies "sem necessidade de download completo" with the storage's native Range support, keeps the API out of the byte path in both directions (consistent with TD-07), and follows the diagram. Returning URLs in JSON (rather than `302` redirects) fits the frontend's BFF/RSC model: the server component fetches the video and renders `<video src={streamUrl}>`. HLS (C) is a future enhancement together with transcoding.
+**Libraries:** —
+
+### phase-03-videos/TD-18
+
+**Recommendation:** It is the only option that tests what actually breaks in this phase, and it extends the policy the team already applies to PostgreSQL. Bucket and queue-prefix isolation keep tests and the dev worker from interfering. Updating the testing guide's object-storage strategy is flagged as a separate follow-up task.
 **Libraries:** —
 
 ## Inherited Decisions Detail
