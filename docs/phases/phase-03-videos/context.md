@@ -3,12 +3,12 @@ kind: phase
 name: phase-03-videos
 sources_mtime:
   docs/project-plan.md: "2026-12-07T17:10:50-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T19:17:23-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T19:21:51-03:00"
   docs/decisions/technical-decisions-openapi-docs-nestjs.md: "2026-12-07T18:37:38-03:00"
   docs/phases/phase-01-configuracao-base/context.md: "2026-12-07T18:37:38-03:00"
   docs/phases/phase-02-auth/context.md: "2026-12-07T18:37:38-03:00"
   docs/phases/phase-02-auth-frontend/context.md: "2026-12-07T18:37:38-03:00"
-  docs/phases/phase-03-videos/library-refs.md: "2026-12-07T19:17:55-03:00"
+  docs/phases/phase-03-videos/library-refs.md: "2026-12-07T19:23:29-03:00"
   .claude/skills/testing-guide-nestjs-project/SKILL.md: "2026-12-07T17:10:50-03:00"
 ---
 
@@ -71,6 +71,7 @@ sources_mtime:
 | phase-03-videos/TD-17 | phase | Cross-layer | Streaming and Download Delivery | decided | A (presigned GET URLs; storage serves Range/206) | — |
 |     └─ Last revision: 2026-12-07 — One TTL for `streamUrl`, `downloadUrl` and `thumbnailUrl`: `STREAM_URL_TTL_SECONDS`, default 2160… | | | | | | |
 | phase-03-videos/TD-18 | phase | Backend | Test Infrastructure for Storage, Queue and Media Processing | decided | A (real Compose infra, test bucket + BullMQ prefix) | — |
+|     └─ Last revision: 2026-12-07 — e2e and integration tests run inside the `nestjs-api` container, so the test env sets `S3_PUBLIC_E… | | | | | | |
 
 _Source files:_
 
@@ -193,6 +194,9 @@ _Source files:_
 
 **Recommendation:** It is the only option that tests what actually breaks in this phase, and it extends the policy the team already applies to PostgreSQL. Bucket and queue-prefix isolation keep tests and the dev worker from interfering. Updating the testing guide's object-storage strategy is flagged as a separate follow-up task.
 **Libraries:** —
+
+**Revisions:**
+- 2026-12-07 — e2e and integration tests run inside the `nestjs-api` container, so the test env sets `S3_PUBLIC_ENDPOINT` to the internal storage host (`http://storage:9000`, same as `S3_ENDPOINT`). The scripted multipart client then reaches every presigned PUT/GET URL from inside Compose. Both TD-04 clients are still wired and used in tests. A unit test checks that browser-facing presigned URLs carry the configured `S3_PUBLIC_ENDPOINT` host. The worker's source-read URL is already signed with the internal client (TD-04, TD-14), so nothing changes there (AMB-5). Rationale: Test env public=internal, keeps tests in the container.
 
 ## Inherited Decisions Detail
 

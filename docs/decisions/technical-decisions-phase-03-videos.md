@@ -610,6 +610,9 @@ _Subprojects in scope:_
 
 **Decision:** **A (real Compose infra, isolated by test bucket and BullMQ prefix)**. User's choice, following the recommendation. Real SILO, Redis and ffprobe/ffmpeg; fixtures generated at test time (`ffmpeg -f lavfi`). Updating the testing guide's object-storage strategy is a separate follow-up task.
 
+**Revisions:**
+- 2026-12-07 — e2e and integration tests run inside the `nestjs-api` container, so the test env sets `S3_PUBLIC_ENDPOINT` to the internal storage host (`http://storage:9000`, same as `S3_ENDPOINT`). The scripted multipart client then reaches every presigned PUT/GET URL from inside Compose. Both TD-04 clients are still wired and used in tests. A unit test checks that browser-facing presigned URLs carry the configured `S3_PUBLIC_ENDPOINT` host. The worker's source-read URL is already signed with the internal client (TD-04, TD-14), so nothing changes there (AMB-5). Rationale: Test env public=internal, keeps tests in the container.
+
 ---
 
 ## Decisions Summary

@@ -4,8 +4,8 @@ name: phase-03-videos
 status: dirty
 issue_count: 0
 sources_mtime:
-  docs/phases/phase-03-videos/context.md: "2026-12-07T19:13:13-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T19:10:51-03:00"
+  docs/phases/phase-03-videos/context.md: "2026-12-07T19:17:55-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T19:17:23-03:00"
 issues:
   - id: IC-1
     status: resolved
@@ -91,6 +91,10 @@ issues:
     status: resolved
     summary: "TTL of presigned GET URLs (streaming, download, worker read) is unspecified"
     resolved_by: phase-03-videos/TD-17
+  - id: AMB-5
+    status: resolved
+    summary: "Presigned URLs used inside Compose (worker, e2e) vs TD-04 public-host signing"
+    resolved_by: phase-03-videos/TD-18
 advisories: []
 ---
 
@@ -104,7 +108,7 @@ _None open._ IC-1 resolved — see `## Resolved Issues`.
 
 ### Ambiguities
 
-_None open._ AMB-1 to AMB-4 resolved — see `## Resolved Issues`.
+_None open._ AMB-1 to AMB-5 resolved — see `## Resolved Issues`.
 
 ### Missing Decisions
 
@@ -125,6 +129,8 @@ _None open._ OQ-1 to OQ-16 resolved — see `## Resolved Issues`.
 ### UI Coverage Gaps
 
 _None._ UI inventory is deferred (`_No screen inventory — UI↔API sync deferred._`), so Check 7 does not apply.
+
+_Check 8 (cross-slice coverage) suppressed — Phase 03 has a single slice (`phase-03-videos`). No custom rules loaded (`docs/rules/plan-validate/` absent)._
 
 ## Resolved Issues
 
@@ -150,3 +156,4 @@ _None._ UI inventory is deferred (`_No screen inventory — UI↔API sync deferr
 - **OQ-15** — `phase-03-videos/TD-17` decided: Streaming and Download Delivery — A (presigned GET URLs; storage serves Range/206). `resolved_by: phase-03-videos/TD-17`.
 - **OQ-16** — `phase-03-videos/TD-18` decided: Test Infrastructure — A (real Compose infra, test bucket + queue prefix). `resolved_by: phase-03-videos/TD-18`.
 - **AMB-4** — TTL of the presigned GET URLs. Answer: one `STREAM_URL_TTL_SECONDS` (default 21600 = 6 h) for `streamUrl`, `downloadUrl` and `thumbnailUrl`; on expiry the client fetches `GET /videos/:publicId` again and resumes at `currentTime` (a download in progress is unaffected). The worker gets its own `WORKER_SOURCE_URL_TTL_SECONDS` (default 900 = 15 min), signed again per attempt, with the ffprobe/ffmpeg timeout below it. Recorded as `**Revisions:**` entries on TD-17 and TD-14. `resolved_by: phase-03-videos/TD-17` (+ `phase-03-videos/TD-14`).
+- **AMB-5** — Presigned URLs used inside Compose. Worker: already decided, no TD edit. TD-04 (worker-side presigns) and TD-14 (signed per attempt) both say the source-read URL is signed with the internal client (`S3_ENDPOINT`). e2e: the test env sets `S3_PUBLIC_ENDPOINT` to the internal storage host (`http://storage:9000`), so the scripted multipart client inside `nestjs-api` reaches every presigned URL. Both clients stay wired, and a unit test checks the public host on browser-facing URLs. Recorded as a `**Revisions:**` entry on TD-18. `resolved_by: phase-03-videos/TD-18`.
