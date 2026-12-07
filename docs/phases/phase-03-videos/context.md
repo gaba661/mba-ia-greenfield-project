@@ -3,12 +3,12 @@ kind: phase
 name: phase-03-videos
 sources_mtime:
   docs/project-plan.md: "2026-12-07T17:10:50-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T19:10:51-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T19:17:23-03:00"
   docs/decisions/technical-decisions-openapi-docs-nestjs.md: "2026-12-07T18:37:38-03:00"
   docs/phases/phase-01-configuracao-base/context.md: "2026-12-07T18:37:38-03:00"
   docs/phases/phase-02-auth/context.md: "2026-12-07T18:37:38-03:00"
   docs/phases/phase-02-auth-frontend/context.md: "2026-12-07T18:37:38-03:00"
-  docs/phases/phase-03-videos/library-refs.md: "2026-12-07T19:12:17-03:00"
+  docs/phases/phase-03-videos/library-refs.md: "2026-12-07T19:17:55-03:00"
   .claude/skills/testing-guide-nestjs-project/SKILL.md: "2026-12-07T17:10:50-03:00"
 ---
 
@@ -65,9 +65,11 @@ sources_mtime:
 | phase-03-videos/TD-12 | phase | Backend | Video Worker Runtime Topology | decided | A (separate `video-worker` Compose service, same image) | — |
 | phase-03-videos/TD-13 | phase | Backend | Media Tooling — Metadata Extraction and Thumbnail Generation | decided | A (spawn system `ffprobe`/`ffmpeg`) | — |
 | phase-03-videos/TD-14 | phase | Backend | How the Worker Reads the Source Object | decided | A (presigned GET URL as ffmpeg input) | — |
+|     └─ Last revision: 2026-12-07 — Worker read-URL TTL made env-configurable as `WORKER_SOURCE_URL_TTL_SECONDS` (default 900 = 15 mi… | | | | | | |
 | phase-03-videos/TD-15 | phase | Cross-layer | Accepted Input Formats and Playback Compatibility | decided | A (browser-playable allowlist, validated by ffprobe) | — |
 | phase-03-videos/TD-16 | phase | Cross-layer | Unique Public Video Identifier (URL Strategy) | decided | B (11-char base64url `public_id`) | — |
 | phase-03-videos/TD-17 | phase | Cross-layer | Streaming and Download Delivery | decided | A (presigned GET URLs; storage serves Range/206) | — |
+|     └─ Last revision: 2026-12-07 — One TTL for `streamUrl`, `downloadUrl` and `thumbnailUrl`: `STREAM_URL_TTL_SECONDS`, default 2160… | | | | | | |
 | phase-03-videos/TD-18 | phase | Backend | Test Infrastructure for Storage, Queue and Media Processing | decided | A (real Compose infra, test bucket + BullMQ prefix) | — |
 
 _Source files:_
@@ -166,6 +168,9 @@ _Source files:_
 **Recommendation:** It is the only option whose cost does not grow with the 10 GB worst case, and Range support covers the `moov`-at-end layout. B is the fallback if a codec/container proves unreliable over HTTP during implementation.
 **Libraries:** —
 
+**Revisions:**
+- 2026-12-07 — Worker read-URL TTL made env-configurable as `WORKER_SOURCE_URL_TTL_SECONDS` (default 900 = 15 min), separate from the stream/download TTL. The URL is signed again on every attempt (TD-11), and the ffprobe/ffmpeg process timeout must stay below the TTL, because ffmpeg makes several Range requests during the run and each must start before expiry (AMB-4). Rationale: Own env, 15 min/attempt.
+
 ### phase-03-videos/TD-15
 
 **Recommendation:** It keeps the promise that `ready` means playable without adding transcoding to a phase that does not ask for it. Transcoding/adaptive streaming (C, or HLS in TD-17) is recorded as a **future enhancement**, not part of Phase 03.
@@ -180,6 +185,9 @@ _Source files:_
 
 **Recommendation:** It satisfies "sem necessidade de download completo" with the storage's native Range support, keeps the API out of the byte path in both directions (consistent with TD-07), and follows the diagram. Returning URLs in JSON (rather than `302` redirects) fits the frontend's BFF/RSC model: the server component fetches the video and renders `<video src={streamUrl}>`. HLS (C) is a future enhancement together with transcoding.
 **Libraries:** —
+
+**Revisions:**
+- 2026-12-07 — One TTL for `streamUrl`, `downloadUrl` and `thumbnailUrl`: `STREAM_URL_TTL_SECONDS`, default 21600 (6 h), env-configurable like TD-08's. On expiry the client fetches `GET /videos/:publicId` again for fresh URLs and resumes playback at `currentTime` (a `<video>` error / 403 on a Range request triggers it). A download already in progress is unaffected, because S3 checks the signature when the GET starts (AMB-4). Rationale: 6 h, client refetches.
 
 ### phase-03-videos/TD-18
 

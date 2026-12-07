@@ -475,6 +475,9 @@ _Subprojects in scope:_
 
 **Decision:** **A (presigned GET URL as ffprobe/ffmpeg input)**. User's choice, following the recommendation. Signed per attempt with the internal client (TD-04), ~15 min TTL. Option B (temp-volume download) stays as the fallback if a container proves unreliable over HTTP.
 
+**Revisions:**
+- 2026-12-07 — Worker read-URL TTL made env-configurable as `WORKER_SOURCE_URL_TTL_SECONDS` (default 900 = 15 min), separate from the stream/download TTL. The URL is signed again on every attempt (TD-11), and the ffprobe/ffmpeg process timeout must stay below the TTL, because ffmpeg makes several Range requests during the run and each must start before expiry (AMB-4). Rationale: Own env, 15 min/attempt.
+
 ---
 
 ## TD-15: Accepted Input Formats and Playback Compatibility
@@ -572,6 +575,9 @@ _Subprojects in scope:_
 **Recommendation:** **Option A (presigned GET URLs from the video read endpoint)**. It satisfies "sem necessidade de download completo" with the storage's native Range support, keeps the API out of the byte path in both directions (consistent with TD-07), and follows the diagram. Returning URLs in JSON (rather than `302` redirects) fits the frontend's BFF/RSC model: the server component fetches the video and renders `<video src={streamUrl}>`. HLS (C) is a future enhancement together with transcoding.
 
 **Decision:** **A (presigned GET URLs from the video read endpoint; storage serves Range/206)**. User's choice, following the recommendation. **Access rule (AMB-1 resolution):** the read endpoint looks the video up by `public_id` and serves only `status = ready`, with no authentication and no ownership check: anyone with the unique URL can stream and download. Visibility stays deferred to Phase 04. Returns `streamUrl`, `downloadUrl` (`attachment`) and `thumbnailUrl`, signed for the public host; `STREAM_URL_TTL_SECONDS` default 6 h.
+
+**Revisions:**
+- 2026-12-07 — One TTL for `streamUrl`, `downloadUrl` and `thumbnailUrl`: `STREAM_URL_TTL_SECONDS`, default 21600 (6 h), env-configurable like TD-08's. On expiry the client fetches `GET /videos/:publicId` again for fresh URLs and resumes playback at `currentTime` (a `<video>` error / 403 on a Range request triggers it). A download already in progress is unaffected, because S3 checks the signature when the GET starts (AMB-4). Rationale: 6 h, client refetches.
 
 ---
 

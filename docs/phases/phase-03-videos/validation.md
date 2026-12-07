@@ -4,8 +4,8 @@ name: phase-03-videos
 status: dirty
 issue_count: 0
 sources_mtime:
-  docs/phases/phase-03-videos/context.md: "2026-12-07T19:00:59-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T18:30:14-03:00"
+  docs/phases/phase-03-videos/context.md: "2026-12-07T19:13:13-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T19:10:51-03:00"
 issues:
   - id: IC-1
     status: resolved
@@ -87,6 +87,10 @@ issues:
     status: resolved
     summary: "phase-03-videos/TD-18 pending — Test Infra for Storage, Queue and Media Processing"
     resolved_by: phase-03-videos/TD-18
+  - id: AMB-4
+    status: resolved
+    summary: "TTL of presigned GET URLs (streaming, download, worker read) is unspecified"
+    resolved_by: phase-03-videos/TD-17
 advisories: []
 ---
 
@@ -100,11 +104,11 @@ _None open._ IC-1 resolved — see `## Resolved Issues`.
 
 ### Ambiguities
 
-_None open._ AMB-1, AMB-2, AMB-3 resolved — see `## Resolved Issues`.
+_None open._ AMB-1 to AMB-4 resolved — see `## Resolved Issues`.
 
 ### Missing Decisions
 
-_None._ Every capability bullet maps to ≥1 TD in `## Capability Coverage`. The HTTP error format for `nestjs-project` is already set by `phase-02-auth/TD-07`. Decisão #29 (contract sync) does not fire because the UI inventory is deferred, and the FE↔BE contract strategy is in any case inherited from `openapi-docs-nestjs/TD-02`.
+_None._ All 9 capability bullets map to ≥1 TD in `## Capability Coverage`. The HTTP error format for `nestjs-project` is already set by `phase-02-auth/TD-07`. Decisão #29 (contract sync) does not fire because the UI inventory is deferred, and the FE↔BE contract strategy is in any case inherited from `openapi-docs-nestjs/TD-02`.
 
 ### Dependency Gaps
 
@@ -112,7 +116,7 @@ _None._ The prerequisites (authenticated users and channels, the error envelope,
 
 ### Inherited Constraint Conflicts
 
-_None._ The decided current-scope TDs (`TD-01` BullMQ + Redis, `TD-02` Pigsty MinIO fork) conflict with no inherited convention or TD. The new Redis/MinIO services must follow the Docker service-name networking rule and the `registerAs` per-domain config convention, which is compliance, not conflict.
+_None._ None of the 18 decided current-scope TDs conflicts with an inherited convention or TD. TD-04's `S3_*` env keys, the upload and worker settings (TD-08, TD-12) and the new Redis/storage services must follow the `registerAs` per-domain config + Joi validation conventions (phase 01) and the Docker service-name networking rule. That is compliance, not conflict. Direct browser ↔ storage transfer (TD-07, TD-17) does not break the strict-BFF model inherited from `phase-02-auth-frontend/TD-01`, which governs NestJS calls only. The new endpoints carry the explicit `@nestjs/swagger` decorators required by the `openapi-docs-nestjs/TD-01` revision and the `phase-02-auth/TD-07` error envelope.
 
 ### Unresolved Open Questions
 
@@ -145,3 +149,4 @@ _None._ UI inventory is deferred (`_No screen inventory — UI↔API sync deferr
 - **OQ-14** — `phase-03-videos/TD-16` decided: Unique Public Video Identifier — B (11-char base64url `public_id`, unique index). `resolved_by: phase-03-videos/TD-16`.
 - **OQ-15** — `phase-03-videos/TD-17` decided: Streaming and Download Delivery — A (presigned GET URLs; storage serves Range/206). `resolved_by: phase-03-videos/TD-17`.
 - **OQ-16** — `phase-03-videos/TD-18` decided: Test Infrastructure — A (real Compose infra, test bucket + queue prefix). `resolved_by: phase-03-videos/TD-18`.
+- **AMB-4** — TTL of the presigned GET URLs. Answer: one `STREAM_URL_TTL_SECONDS` (default 21600 = 6 h) for `streamUrl`, `downloadUrl` and `thumbnailUrl`; on expiry the client fetches `GET /videos/:publicId` again and resumes at `currentTime` (a download in progress is unaffected). The worker gets its own `WORKER_SOURCE_URL_TTL_SECONDS` (default 900 = 15 min), signed again per attempt, with the ffprobe/ffmpeg timeout below it. Recorded as `**Revisions:**` entries on TD-17 and TD-14. `resolved_by: phase-03-videos/TD-17` (+ `phase-03-videos/TD-14`).
