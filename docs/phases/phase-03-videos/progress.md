@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 9/15 completed
+**SIs:** 10/15 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e validação de env
 - **Status:** completed
@@ -91,9 +91,15 @@
   - The shared ownership/status unit tests now also assert that no storage abort and no transition happen for a non-owner or a non-draft video.
 
 ### SI-03.10 — Adaptadores de mídia: MediaProbe, ThumbnailRenderer e allowlist de reprodução
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 28 passing — `media-process.spec.ts`, `playback-allowlist.spec.ts`, `media-probe.integration-spec.ts`, `thumbnail-renderer.integration-spec.ts`; full `npm test` 314 passing (39 suites), `npm run test:e2e` 77 passing (7 suites), `tsc --noEmit` clean, eslint clean on the changed files; no fixture directory left in `/tmp` after the run
+- **Observations:**
+  - `media-process.ts` is an injectable `MediaProcess` class (reads `mediaProcessTimeoutSeconds` from `videoConfig`) instead of a free function, so `MediaProbe` and `ThumbnailRenderer` receive it by DI. On timeout it kills with `SIGKILL` and rejects at once, without waiting for `close`.
+  - Added `media.errors.ts` (`MediaProcessError` with exit code and the last 2 KB of stderr, `MediaProcessTimeoutError`, `MediaNoVideoStreamError`), `media.types.ts` (`MediaMetadata`) and `media.constants.ts`; none are listed in the plan's technical actions.
+  - `MediaProbe.probe` throws `MediaNoVideoStreamError` when the file has no video stream (the plan says the video stream is required but not how its absence is reported); SI-03.11 maps it, together with `isPlayable` false, to `UnrecoverableError('UNSUPPORTED_FORMAT')`. A file ffprobe cannot read fails with `MediaProcessError`, which SI-03.11 cannot tell apart from a network or storage error by type alone.
+  - `isPlayable` uses one flat codec allowlist for both container families, transcribed from the TD-15 Decision (video H.264/VP8/VP9/AV1, audio AAC/MP3/Opus/Vorbis or none); it does not pair codecs with containers (e.g. H.264 in WebM passes), since the Decision does not.
+  - `MediaModule` exports `MediaProbe` and `ThumbnailRenderer`; `isPlayable` is a pure function imported from `playback-allowlist.ts`, since a Nest module cannot export a plain function.
+  - `src/test/media-fixtures.ts` also generates a plain text file (`notMedia`) for the "not media" probe test. The thumbnail test reads the JPEG size back with `MediaProbe` (ffprobe sees the JPEG as one `mjpeg` video stream).
 
 ### SI-03.11 — VideoProcessor: processamento automático e geração de thumbnail
 - **Status:** pending
