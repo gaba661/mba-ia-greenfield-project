@@ -5,15 +5,22 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
 import { ChannelsService } from '../channels/channels.service';
 import uploadConfig from '../config/upload.config';
+import { StorageUploadNotFoundError } from '../storage/storage.errors';
 import { StorageService } from '../storage/storage.service';
 import { Video, VideoStatus } from './entities/video.entity';
 import { generatePublicId } from './public-id.util';
 import { ACCEPTED_UPLOAD_CONTENT_TYPES } from './upload-content-types';
 import { sourceKey } from './video-object-keys';
 import {
+  InvalidUploadPartsException,
   UnsupportedFormatException,
+  UploadExpiredException,
   UploadTooLargeException,
+  VideoNotFoundException,
+  VideoNotInDraftException,
 } from './video.exceptions';
+import { VIDEO_FAILURE_REASONS } from './videos.constants';
+import { VideosService } from './videos.service';
 
 const PG_UNIQUE_VIOLATION = '23505';
 const PUBLIC_ID_UNIQUE_INDEX = 'IDX_videos_public_id';
@@ -34,6 +41,18 @@ export interface InitiateUploadInput {
   contentType: string;
 }
 
+export interface PartUrlsBatch {
+  parts: { partNumber: number; url: string }[];
+  expiresAt: string;
+}
+
+export interface UploadedParts {
+  publicId: string;
+  partSizeBytes: number;
+  partCount: number;
+  uploadedParts: { partNumber: number; etag: string; sizeBytes: number }[];
+}
+
 export interface InitiatedUpload {
   publicId: string;
   title: string;
@@ -51,6 +70,7 @@ export class VideoUploadService {
     private readonly videoRepository: Repository<Video>,
     private readonly storageService: StorageService,
     private readonly channelsService: ChannelsService,
+    private readonly videosService: VideosService,
     @Inject(uploadConfig.KEY)
     private readonly upload: ConfigType<typeof uploadConfig>,
   ) {}
@@ -101,8 +121,108 @@ export class VideoUploadService {
       status: VideoStatus.DRAFT,
       sizeBytes: input.sizeBytes,
       partSizeBytes: this.upload.partSizeBytes,
-      partCount: Math.ceil(input.sizeBytes / this.upload.partSizeBytes),
+      partCount: this.partCount(input.sizeBytes),
     };
+  }
+
+  /**
+   * Signs one batch of part URLs for the owner's draft. The upload id and the
+   * object key come from the row, never from the client.
+   */
+  async issuePartUrls(
+    userId: string,
+    publicId: string,
+    partNumbers: number[],
+  ): Promise<PartUrlsBatch> {
+    const video = await this.findOwnedDraft(userId, publicId);
+    const partCount = this.partCount(video.declared_size_bytes);
+    if (partNumbers.some((n) => n < 1 || n > partCount)) {
+      throw new InvalidUploadPartsException();
+    }
+
+    const ttl = this.upload.partUrlTtlSeconds;
+    const expiresAt = new Date(Date.now() + ttl * 1000).toISOString();
+    const parts = await Promise.all(
+      partNumbers.map(async (partNumber) => ({
+        partNumber,
+        url: await this.storageService.presignUploadPart(
+          video.source_key,
+          video.upload_id!,
+          partNumber,
+          ttl,
+        ),
+      })),
+    );
+    return { parts, expiresAt };
+  }
+
+  /**
+   * Lists the parts the storage already holds, to resume an upload. When the
+   * storage no longer knows the upload, the draft is marked failed.
+   */
+  async listUploadedParts(
+    userId: string,
+    publicId: string,
+  ): Promise<UploadedParts> {
+    const video = await this.findOwnedDraft(userId, publicId);
+    let stored: Awaited<ReturnType<StorageService['listParts']>>;
+    try {
+      stored = await this.storageService.listParts(
+        video.source_key,
+        video.upload_id!,
+      );
+    } catch (error) {
+      if (error instanceof StorageUploadNotFoundError) {
+        await this.videosService.transition(
+          video.id,
+          VideoStatus.DRAFT,
+          VideoStatus.FAILED,
+          {
+            failure_reason: VIDEO_FAILURE_REASONS.UPLOAD_EXPIRED,
+            upload_id: null,
+          },
+        );
+        throw new UploadExpiredException();
+      }
+      throw error;
+    }
+
+    return {
+      publicId: video.public_id,
+      partSizeBytes: this.upload.partSizeBytes,
+      partCount: this.partCount(video.declared_size_bytes),
+      uploadedParts: stored
+        .map((part) => ({
+          partNumber: part.partNumber,
+          etag: part.etag,
+          sizeBytes: part.size,
+        }))
+        .sort((a, b) => a.partNumber - b.partNumber),
+    };
+  }
+
+  /**
+   * Loads a draft owned by the user. Someone else's video is reported as not
+   * found, so its existence is not revealed.
+   */
+  private async findOwnedDraft(
+    userId: string,
+    publicId: string,
+  ): Promise<Video> {
+    const video = await this.videosService.findByPublicId(publicId, {
+      withChannel: true,
+    });
+    if (!video || video.channel.user_id !== userId) {
+      throw new VideoNotFoundException();
+    }
+    if (video.status !== VideoStatus.DRAFT) {
+      throw new VideoNotInDraftException();
+    }
+    return video;
+  }
+
+  private partCount(sizeBytes: number): number {
+    return Math.ceil(sizeBytes / this.upload.partSizeBytes);
   }
 
   /** Inserts the draft, retrying with a new public id on a collision. */

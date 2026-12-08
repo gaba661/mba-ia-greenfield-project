@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 6/15 completed
+**SIs:** 7/15 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e validação de env
 - **Status:** completed
@@ -62,9 +62,14 @@
   - Out of scope: the committed `nestjs-project/openapi.json` does not include `POST /videos` yet; regenerate it with `npm run openapi:export` (one task for the phase's new endpoints).
 
 ### SI-03.7 — Endpoints de URLs de parte e retomada do upload
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 36 passing — `parse-public-id.pipe.spec.ts` 12, `video-upload.service.spec.ts` +15 (ownership/status for both methods, part range, TTL, `NoSuchUpload` → failed), `video-upload.service.integration-spec.ts` +2, spec-derived `test/videos-upload-parts.e2e-spec.ts` 7 (from `specs/videos-upload-parts.plan.md`); full `npm test` 259 passing (35 suites), `npm run test:e2e` 67 passing (5 suites), `tsc --noEmit` clean, lint 0 errors (1 pre-existing warning)
+- **Observations:**
+  - `VideoUploadService` now reads and transitions videos through `VideosService` (`findByPublicId`, `transition`) instead of the repository, so its unit test provides a `VideosService` mock; the draft insert in `initiate` still uses the `Video` repository.
+  - `findOwnedDraft` is a private helper of `VideoUploadService` (SI-03.8 and SI-03.9 add their methods to the same service). It reports someone else's video as `VIDEO_NOT_FOUND` and checks ownership before status, so a non-owner never learns the status.
+  - `partCount` for an existing draft is derived from `declared_size_bytes` and the current `UPLOAD_PART_SIZE_BYTES`; changing that env value while uploads are in flight would change their part contract.
+  - `issuePartUrls` and `listUploadedParts` use `video.upload_id!`: a `draft` row always holds an upload id (set at initiate, cleared only when leaving `draft`).
+  - The e2e drives the real multipart: the part `PUT` goes straight to the storage URL (test env signs public URLs with the internal host); the test bucket had no leftover objects or incomplete uploads after the run.
 
 ### SI-03.8 — Endpoint POST /videos/:publicId/upload/complete
 - **Status:** pending

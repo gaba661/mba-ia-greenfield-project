@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { ConfigModule } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -18,7 +18,10 @@ import {
 import { User } from '../users/entities/user.entity';
 import { Video, VideoStatus } from './entities/video.entity';
 import { VideoUploadService } from './video-upload.service';
-import { UnsupportedFormatException } from './video.exceptions';
+import {
+  UnsupportedFormatException,
+  UploadExpiredException,
+} from './video.exceptions';
 import { VideosModule } from './videos.module';
 
 const ALL_ENTITIES = [User, Channel, RefreshToken, VerificationToken, Video];
@@ -130,5 +133,58 @@ describe('VideoUploadService (integration)', () => {
     ).rejects.toBeInstanceOf(UnsupportedFormatException);
 
     expect(await videoRepository.count()).toBe(0);
+  });
+
+  describe('part URLs and resume', () => {
+    // Two parts with the 5 MiB part size of the test env.
+    const SIZE = 10485760;
+    const PART_SIZE = 5242880;
+
+    const startDraft = async (): Promise<string> =>
+      (
+        await service.initiate(user.id, {
+          title: 'Two parts',
+          sizeBytes: SIZE,
+          contentType: 'video/mp4',
+        })
+      ).publicId;
+
+    it('should issue a part URL that accepts the PUT and list the part with its ETag', async () => {
+      const publicId = await startDraft();
+
+      const batch = await service.issuePartUrls(user.id, publicId, [1]);
+      const put = await fetch(batch.parts[0].url, {
+        method: 'PUT',
+        body: new Uint8Array(randomBytes(PART_SIZE)),
+      });
+      const etag = put.headers.get('etag');
+      const parts = await service.listUploadedParts(user.id, publicId);
+
+      expect(put.status).toBe(200);
+      expect(etag).toBeTruthy();
+      expect(parts).toEqual({
+        publicId,
+        partSizeBytes: PART_SIZE,
+        partCount: 2,
+        uploadedParts: [{ partNumber: 1, etag, sizeBytes: PART_SIZE }],
+      });
+    });
+
+    it('should mark the draft failed when the storage no longer knows the upload', async () => {
+      const publicId = await startDraft();
+      const row = await videoRepository.findOneByOrFail({
+        public_id: publicId,
+      });
+      await storage.abortMultipartUpload(row.source_key, row.upload_id!);
+
+      await expect(
+        service.listUploadedParts(user.id, publicId),
+      ).rejects.toBeInstanceOf(UploadExpiredException);
+
+      const after = await videoRepository.findOneByOrFail({ id: row.id });
+      expect(after.status).toBe(VideoStatus.FAILED);
+      expect(after.failure_reason).toBe('UPLOAD_EXPIRED');
+      expect(after.upload_id).toBeNull();
+    });
   });
 });
