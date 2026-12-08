@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 7/15 completed
+**SIs:** 8/15 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e validação de env
 - **Status:** completed
@@ -72,9 +72,15 @@
   - The e2e drives the real multipart: the part `PUT` goes straight to the storage URL (test env signs public URLs with the internal host); the test bucket had no leftover objects or incomplete uploads after the run.
 
 ### SI-03.8 — Endpoint POST /videos/:publicId/upload/complete
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 60 passing — `video-upload.service.spec.ts` + `video-upload.service.integration-spec.ts` + `videos.module.spec.ts` 55 (new: 14 unit cases for `complete`, incl. `complete` in the shared ownership/status block, and 2 integration cases), spec-derived `test/videos-upload-complete.e2e-spec.ts` 5 (from `specs/videos-upload-complete.plan.md`); `tsc --noEmit` clean, eslint clean on the changed files
+- **Observations:**
+  - `VideoUploadService` now injects `VideoProcessingProducer` (same module), so the unit spec provides a producer mock.
+  - The draft → failed transition (with `upload_id: null`) moved to a private `failDraft(video, reason)` helper, used by `listUploadedParts` (`UPLOAD_EXPIRED`) and by `complete` (`UPLOAD_EXPIRED`, `UPLOAD_SIZE_MISMATCH`); SI-03.9 can reuse it for `UPLOAD_ABORTED`.
+  - The part list check (`coversEveryPart`) requires exactly `partCount` items with each of `1..partCount` once; sorting before `CompleteMultipartUpload` stays in `StorageService.completeMultipartUpload` (SI-03.3).
+  - An enqueue failure is logged with Nest's `Logger` (first `Logger` use in `src/`) and the `202` is still returned; the hourly reconciliation (SI-03.12) re-enqueues.
+  - The integration and e2e specs now also delete each video's `source_key` in `afterEach` (completed uploads leave an object, not an open multipart) and obliterate the test `video-processing` queue.
+  - Out of scope (same as SI-03.6): `openapi.json` still lacks the phase's new endpoints; regenerate with `npm run openapi:export`.
 
 ### SI-03.9 — Endpoint DELETE /videos/:publicId/upload (abort explícito)
 - **Status:** pending

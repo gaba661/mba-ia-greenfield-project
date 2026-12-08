@@ -18,6 +18,8 @@ import {
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ApiErrorEnvelope } from '../common/openapi/api-error-envelope.dto';
+import { CompleteUploadResponseDto } from './dto/complete-upload-response.dto';
+import { CompleteUploadDto } from './dto/complete-upload.dto';
 import { InitiateUploadResponseDto } from './dto/initiate-upload-response.dto';
 import { InitiateUploadDto } from './dto/initiate-upload.dto';
 import { PartUrlsResponseDto } from './dto/part-urls-response.dto';
@@ -160,5 +162,58 @@ export class VideosController {
     @Param('publicId', ParsePublicIdPipe) publicId: string,
   ): Promise<UploadedPartsResponseDto> {
     return this.videoUploadService.listUploadedParts(user.sub, publicId);
+  }
+
+  @Post(':publicId/upload/complete')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiBearerAuth('access-token')
+  @ApiParam({
+    name: 'publicId',
+    description: '11-character public id of the video',
+    example: 'dQw4w9WgXcQ',
+  })
+  @ApiOperation({
+    summary: 'Complete a video upload',
+    description:
+      "Completes the owner's multipart upload, checks that the stored size matches the declared size and queues the video for processing.",
+  })
+  @ApiResponse({
+    status: 202,
+    description: 'Upload completed; the video is being processed',
+    type: CompleteUploadResponseDto,
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Validation failed',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'VIDEO_NOT_FOUND (unknown id, or not the owner)',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      'VIDEO_NOT_IN_DRAFT (no longer awaiting upload, including a repeated complete) or UPLOAD_EXPIRED (the storage no longer knows the upload; the video is marked failed)',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 422,
+    description:
+      'INVALID_UPLOAD_PARTS (the list does not cover 1..partCount once each, or the storage rejects it; the video stays draft) or UPLOAD_SIZE_MISMATCH (stored size differs from the declared size; the video is marked failed)',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  async complete(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId', ParsePublicIdPipe) publicId: string,
+    @Body() dto: CompleteUploadDto,
+  ): Promise<CompleteUploadResponseDto> {
+    return this.videoUploadService.complete(user.sub, publicId, dto.parts);
   }
 }

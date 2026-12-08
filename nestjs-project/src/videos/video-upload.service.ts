@@ -1,25 +1,34 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
 import { ChannelsService } from '../channels/channels.service';
 import uploadConfig from '../config/upload.config';
-import { StorageUploadNotFoundError } from '../storage/storage.errors';
+import {
+  StorageInvalidPartsError,
+  StorageUploadNotFoundError,
+} from '../storage/storage.errors';
 import { StorageService } from '../storage/storage.service';
+import type { CompletedPart } from '../storage/storage.types';
 import { Video, VideoStatus } from './entities/video.entity';
 import { generatePublicId } from './public-id.util';
 import { ACCEPTED_UPLOAD_CONTENT_TYPES } from './upload-content-types';
 import { sourceKey } from './video-object-keys';
+import { VideoProcessingProducer } from './video-processing.producer';
 import {
   InvalidUploadPartsException,
   UnsupportedFormatException,
   UploadExpiredException,
+  UploadSizeMismatchException,
   UploadTooLargeException,
   VideoNotFoundException,
   VideoNotInDraftException,
 } from './video.exceptions';
-import { VIDEO_FAILURE_REASONS } from './videos.constants';
+import {
+  VIDEO_FAILURE_REASONS,
+  type VideoFailureReason,
+} from './videos.constants';
 import { VideosService } from './videos.service';
 
 const PG_UNIQUE_VIOLATION = '23505';
@@ -53,6 +62,11 @@ export interface UploadedParts {
   uploadedParts: { partNumber: number; etag: string; sizeBytes: number }[];
 }
 
+export interface CompletedUpload {
+  publicId: string;
+  status: VideoStatus;
+}
+
 export interface InitiatedUpload {
   publicId: string;
   title: string;
@@ -62,15 +76,31 @@ export interface InitiatedUpload {
   partCount: number;
 }
 
+/** True when the list holds each part number of `1..partCount` exactly once. */
+const coversEveryPart = (
+  parts: CompletedPart[],
+  partCount: number,
+): boolean => {
+  const numbers = new Set(parts.map((part) => part.partNumber));
+  return (
+    parts.length === partCount &&
+    numbers.size === partCount &&
+    [...numbers].every((n) => n >= 1 && n <= partCount)
+  );
+};
+
 /** Owns the multipart upload lifecycle of a video draft. */
 @Injectable()
 export class VideoUploadService {
+  private readonly logger = new Logger(VideoUploadService.name);
+
   constructor(
     @InjectRepository(Video)
     private readonly videoRepository: Repository<Video>,
     private readonly storageService: StorageService,
     private readonly channelsService: ChannelsService,
     private readonly videosService: VideosService,
+    private readonly videoProcessingProducer: VideoProcessingProducer,
     @Inject(uploadConfig.KEY)
     private readonly upload: ConfigType<typeof uploadConfig>,
   ) {}
@@ -173,15 +203,7 @@ export class VideoUploadService {
       );
     } catch (error) {
       if (error instanceof StorageUploadNotFoundError) {
-        await this.videosService.transition(
-          video.id,
-          VideoStatus.DRAFT,
-          VideoStatus.FAILED,
-          {
-            failure_reason: VIDEO_FAILURE_REASONS.UPLOAD_EXPIRED,
-            upload_id: null,
-          },
-        );
+        await this.failDraft(video, VIDEO_FAILURE_REASONS.UPLOAD_EXPIRED);
         throw new UploadExpiredException();
       }
       throw error;
@@ -199,6 +221,80 @@ export class VideoUploadService {
         }))
         .sort((a, b) => a.partNumber - b.partNumber),
     };
+  }
+
+  /**
+   * Finishes the upload: completes the multipart, checks the real size against
+   * the declared one and hands the video to processing. An enqueue failure
+   * after the commit is only logged; the reconciliation sweep re-enqueues.
+   */
+  async complete(
+    userId: string,
+    publicId: string,
+    parts: CompletedPart[],
+  ): Promise<CompletedUpload> {
+    const video = await this.findOwnedDraft(userId, publicId);
+    if (!coversEveryPart(parts, this.partCount(video.declared_size_bytes))) {
+      throw new InvalidUploadPartsException();
+    }
+
+    try {
+      await this.storageService.completeMultipartUpload(
+        video.source_key,
+        video.upload_id!,
+        parts,
+      );
+    } catch (error) {
+      if (error instanceof StorageInvalidPartsError) {
+        throw new InvalidUploadPartsException();
+      }
+      if (error instanceof StorageUploadNotFoundError) {
+        await this.failDraft(video, VIDEO_FAILURE_REASONS.UPLOAD_EXPIRED);
+        throw new UploadExpiredException();
+      }
+      throw error;
+    }
+
+    const sizeBytes = await this.storageService.headObject(video.source_key);
+    if (sizeBytes !== video.declared_size_bytes) {
+      await this.storageService.deleteObject(video.source_key);
+      await this.failDraft(video, VIDEO_FAILURE_REASONS.UPLOAD_SIZE_MISMATCH);
+      throw new UploadSizeMismatchException();
+    }
+
+    const moved = await this.videosService.transition(
+      video.id,
+      VideoStatus.DRAFT,
+      VideoStatus.PROCESSING,
+      { size_bytes: sizeBytes, upload_id: null },
+    );
+    if (!moved) {
+      throw new VideoNotInDraftException();
+    }
+
+    try {
+      await this.videoProcessingProducer.enqueue(video.id);
+    } catch (error) {
+      this.logger.error(
+        `Could not enqueue processing of video ${video.id}; the reconciliation sweep will retry`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+
+    return { publicId: video.public_id, status: VideoStatus.PROCESSING };
+  }
+
+  /** Moves a draft to `failed` with the reason, releasing its upload id. */
+  private async failDraft(
+    video: Video,
+    reason: VideoFailureReason,
+  ): Promise<void> {
+    await this.videosService.transition(
+      video.id,
+      VideoStatus.DRAFT,
+      VideoStatus.FAILED,
+      { failure_reason: reason, upload_id: null },
+    );
   }
 
   /**

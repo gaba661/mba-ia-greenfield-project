@@ -1,7 +1,9 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { getQueueToken } from '@nestjs/bullmq';
 import { ConfigModule } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import type { Queue } from 'bullmq';
 import { DataSource, Repository } from 'typeorm';
 import { RefreshToken } from '../auth/entities/refresh-token.entity';
 import { VerificationToken } from '../auth/entities/verification-token.entity';
@@ -9,6 +11,11 @@ import { Channel } from '../channels/entities/channel.entity';
 import queueConfig from '../config/queue.config';
 import storageConfig from '../config/storage.config';
 import uploadConfig from '../config/upload.config';
+import {
+  VIDEO_JOBS,
+  VIDEO_PROCESSING_QUEUE,
+  type ProcessVideoJobData,
+} from '../queue/queue.constants';
 import { QueueModule } from '../queue/queue.module';
 import { StorageService } from '../storage/storage.service';
 import {
@@ -21,6 +28,7 @@ import { VideoUploadService } from './video-upload.service';
 import {
   UnsupportedFormatException,
   UploadExpiredException,
+  UploadSizeMismatchException,
 } from './video.exceptions';
 import { VideosModule } from './videos.module';
 
@@ -32,17 +40,17 @@ describe('VideoUploadService (integration)', () => {
   let service: VideoUploadService;
   let storage: StorageService;
   let videoRepository: Repository<Video>;
+  let queue: Queue<ProcessVideoJobData>;
   let user: User;
   let channel: Channel;
 
-  const abortOpenUploads = async (): Promise<void> => {
-    const drafts = await videoRepository.find({
-      where: { status: VideoStatus.DRAFT },
-    });
-    for (const draft of drafts) {
-      if (draft.upload_id) {
-        await storage.abortMultipartUpload(draft.source_key, draft.upload_id);
+  /** Aborts open multipart uploads and deletes completed source objects. */
+  const cleanStorage = async (): Promise<void> => {
+    for (const video of await videoRepository.find()) {
+      if (video.upload_id) {
+        await storage.abortMultipartUpload(video.source_key, video.upload_id);
       }
+      await storage.deleteObject(video.source_key);
     }
   };
 
@@ -62,10 +70,12 @@ describe('VideoUploadService (integration)', () => {
     storage = module.get(StorageService);
     dataSource = module.get(DataSource);
     videoRepository = dataSource.getRepository(Video);
+    queue = module.get(getQueueToken(VIDEO_PROCESSING_QUEUE));
   });
 
   beforeEach(async () => {
     await cleanAllTables(dataSource);
+    await queue.obliterate({ force: true });
     const suffix = randomUUID().slice(0, 8);
     user = await dataSource.getRepository(User).save({
       email: `uploader-${suffix}@example.com`,
@@ -79,10 +89,11 @@ describe('VideoUploadService (integration)', () => {
   });
 
   afterEach(async () => {
-    await abortOpenUploads();
+    await cleanStorage();
   });
 
   afterAll(async () => {
+    await queue.obliterate({ force: true });
     await cleanAllTables(dataSource);
     await module.close();
   });
@@ -185,6 +196,64 @@ describe('VideoUploadService (integration)', () => {
       expect(after.status).toBe(VideoStatus.FAILED);
       expect(after.failure_reason).toBe('UPLOAD_EXPIRED');
       expect(after.upload_id).toBeNull();
+    });
+
+    describe('complete', () => {
+      /** Signs the given parts and PUTs `sizes[i]` random bytes into part i+1. */
+      const uploadParts = async (
+        publicId: string,
+        sizes: number[],
+      ): Promise<{ partNumber: number; etag: string }[]> => {
+        const numbers = sizes.map((_, i) => i + 1);
+        const batch = await service.issuePartUrls(user.id, publicId, numbers);
+        return Promise.all(
+          batch.parts.map(async ({ partNumber, url }) => {
+            const put = await fetch(url, {
+              method: 'PUT',
+              body: new Uint8Array(randomBytes(sizes[partNumber - 1])),
+            });
+            expect(put.status).toBe(200);
+            return { partNumber, etag: put.headers.get('etag')! };
+          }),
+        );
+      };
+
+      it('should move a two-part upload to processing and enqueue its process job', async () => {
+        const publicId = await startDraft();
+        const parts = await uploadParts(publicId, [PART_SIZE, PART_SIZE]);
+
+        const result = await service.complete(user.id, publicId, parts);
+
+        expect(result).toEqual({ publicId, status: VideoStatus.PROCESSING });
+        const row = await videoRepository.findOneByOrFail({
+          public_id: publicId,
+        });
+        expect(row.status).toBe(VideoStatus.PROCESSING);
+        expect(row.size_bytes).toBe(SIZE);
+        expect(row.upload_id).toBeNull();
+        await expect(storage.headObject(row.source_key)).resolves.toBe(SIZE);
+        const job = await queue.getJob(row.id);
+        expect(job?.name).toBe(VIDEO_JOBS.PROCESS);
+        expect(job?.data).toEqual({ videoId: row.id });
+      });
+
+      it('should delete the object and mark the video failed when fewer bytes arrived', async () => {
+        const publicId = await startDraft();
+        const parts = await uploadParts(publicId, [PART_SIZE, 1048576]);
+
+        await expect(
+          service.complete(user.id, publicId, parts),
+        ).rejects.toBeInstanceOf(UploadSizeMismatchException);
+
+        const row = await videoRepository.findOneByOrFail({
+          public_id: publicId,
+        });
+        expect(row.status).toBe(VideoStatus.FAILED);
+        expect(row.failure_reason).toBe('UPLOAD_SIZE_MISMATCH');
+        expect(row.upload_id).toBeNull();
+        await expect(storage.headObject(row.source_key)).rejects.toThrow();
+        expect(await queue.getJob(row.id)).toBeUndefined();
+      });
     });
   });
 });
