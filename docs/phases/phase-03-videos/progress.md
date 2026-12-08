@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 5/15 completed
+**SIs:** 6/15 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e validação de env
 - **Status:** completed
@@ -52,9 +52,14 @@
   - BullMQ 6 typings have no `queue.client`; the prefix test reads Redis keys through `queue.backend.client.runCommand('keys', …)` and checks the job key is `test:video-processing:<videoId>`.
 
 ### SI-03.6 — Endpoint POST /videos (pré-cadastro do rascunho e início do upload)
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 37 passing — `public-id.util.spec.ts` 2, `video-upload.service.spec.ts` 15, `video-upload.service.integration-spec.ts` 3, `channels.service.integration-spec.ts` +2 (`findByUserId`), spec-derived `test/videos-upload-initiate.e2e-spec.ts` 8 (from `specs/videos-upload-initiate.plan.md`), plus the updated `videos.module.spec.ts`; full `npm test` 230 passing (34 suites), `npm run test:e2e` 60 passing (4 suites), lint 0 errors (1 pre-existing warning)
+- **Observations:**
+  - A user without a channel makes `initiate` throw a plain `Error` (→ 500), before any storage call: every user gets a channel at registration, and the Error Catalog has no code for it.
+  - `VideosModule` now imports `ChannelsModule` and `StorageModule`, so `videos.module.spec.ts` and `videos.service.integration-spec.ts` also load `storageConfig` and `uploadConfig` in their global `ConfigModule` (setup only).
+  - The public-id collision retry matches the unique index by name (`IDX_videos_public_id`, set on the entity in SI-03.4) on a `23505`; other insert errors are not retried, and any final insert failure aborts the multipart before rethrowing.
+  - The e2e logs in through the real `/auth/register` + `/auth/login` (confirmation e-mail mocked, `is_confirmed` set in the DB) and aborts the drafts' multipart uploads in `afterEach`; the test bucket had no leftover objects or incomplete uploads after the run.
+  - Out of scope: the committed `nestjs-project/openapi.json` does not include `POST /videos` yet; regenerate it with `npm run openapi:export` (one task for the phase's new endpoints).
 
 ### SI-03.7 — Endpoints de URLs de parte e retomada do upload
 - **Status:** pending

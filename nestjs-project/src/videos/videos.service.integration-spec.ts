@@ -3,6 +3,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import queueConfig from '../config/queue.config';
+import storageConfig from '../config/storage.config';
+import uploadConfig from '../config/upload.config';
 import { QueueModule } from '../queue/queue.module';
 import { DataSource, Repository } from 'typeorm';
 import { RefreshToken } from '../auth/entities/refresh-token.entity';
@@ -48,7 +50,10 @@ describe('VideosService (integration)', () => {
   beforeAll(async () => {
     module = await Test.createTestingModule({
       imports: [
-        ConfigModule.forRoot({ isGlobal: true, load: [queueConfig] }),
+        ConfigModule.forRoot({
+          isGlobal: true,
+          load: [queueConfig, storageConfig, uploadConfig],
+        }),
         QueueModule,
         TypeOrmModule.forRoot(createTestDataSource(ALL_ENTITIES).options),
         VideosModule,
