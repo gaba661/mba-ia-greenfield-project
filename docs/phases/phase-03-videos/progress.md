@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 4/15 completed
+**SIs:** 5/15 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e validação de env
 - **Status:** completed
@@ -43,9 +43,13 @@
   - `VideosService.transition` uses an `UPDATE … WHERE id AND status` query builder; tests confirm it refreshes `updated_at` (needed by the hourly sweep) and that only one of two concurrent transitions wins.
 
 ### SI-03.5 — QueueModule: BullMQ, filas de vídeo e produtor de processamento
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 7 passing (`queue.module.spec.ts` 1, `video-processing.producer.integration-spec.ts` 6); full `npm test` 207 passing (31 suites), `npm run test:e2e` 52 passing (3 suites), `tsc --noEmit` clean, `npm run lint` 0 errors (1 pre-existing warning in `auth.service.integration-spec.ts`)
+- **Observations:**
+  - **Deviation (user decision, option c):** `@nestjs/bullmq` pinned to exactly `11.0.5` instead of the plan's `^12.0.2`, and `ioredis@^5` (5.11.1) added as an explicit dependency; `bullmq` stays `^6.7.13`. `@nestjs/bullmq` 12.x and `@nestjs/bull-shared` 12.x are pure ESM and broke the CommonJS Jest setup (`Unexpected token 'export'`); `ioredis` is an optional peer of `bullmq` 6 and without it no queue can connect, at runtime as well as in tests. Jest config left untouched (no `transformIgnorePatterns`/`allowJs`). API parity checked against the 11.0.5 typings (Context7 only has the README for that tag) and with a throwaway `WorkerHost` + `@OnWorkerEvent('failed')` probe on `bullmq` 6.7.13 (deleted afterwards). Revision note added to `library-refs.md` → `@nestjs/bullmq`; TD-01 revision pending via `/decide` (decisions doc and plan not edited).
+  - `VideosModule` now registers the `video-processing` queue, so its test modules (`videos.module.spec.ts`, `videos.service.integration-spec.ts`) import a global `ConfigModule` with `queueConfig` plus `QueueModule` in their setup.
+  - `PROCESS_JOB_OPTIONS` and the `ProcessVideoJobData` payload type live in `src/queue/queue.constants.ts` next to the queue and job names.
+  - BullMQ 6 typings have no `queue.client`; the prefix test reads Redis keys through `queue.backend.client.runCommand('keys', …)` and checks the job key is `test:video-processing:<videoId>`.
 
 ### SI-03.6 — Endpoint POST /videos (pré-cadastro do rascunho e início do upload)
 - **Status:** pending

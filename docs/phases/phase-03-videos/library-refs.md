@@ -28,6 +28,8 @@ Distilled from Context7 for the surfaces the decided TDs use. Version notes: the
 
 Used by: TD-01 (queue), TD-09 (sweeper scheduler), TD-11 (failure handling), TD-12 (worker context).
 
+> **Revision 2026-12-08 (SI-03.5):** installed `@nestjs/bullmq` pinned to exactly **`11.0.5`** (CommonJS; peers `@nestjs/core`/`@nestjs/common` `^10 || ^11`, `bullmq` `^3 … ^6`) instead of `^12.0.2`, plus **`ioredis@^5`** as an explicit dependency; `bullmq` stays `^6.7.13`. Reasons: `@nestjs/bullmq` 12.x (and its `@nestjs/bull-shared` 12.x) is pure ESM (`"type": "module"`) and fails to load under the project's CommonJS Jest/ts-jest setup (`SyntaxError: Unexpected token 'export'`); `ioredis` is an *optional* peer of `bullmq` 6, so without it every queue fails to connect (`BullMQ could not load the optional 'ioredis' package`). The surfaces used in this phase — `BullModule.forRootAsync`/`registerQueue`, `@Processor` (same four overloads), `WorkerHost` (`process(job, token?)`, `worker`), `@OnWorkerEvent`, `@InjectQueue`, `getQueueToken` — exist with the same signatures in 11.0.5 (checked against its `.d.ts`; Context7 has only the README for that tag), and a `WorkerHost` + `@OnWorkerEvent('failed')` probe ran against `bullmq` 6.7.13. Not changed: the Jest config (no `transformIgnorePatterns`/`allowJs`). BullMQ 6 note: the raw Redis client is `queue.backend.client` (no `queue.client` in the types), and its `runCommand(name, args)` takes the lowercase ioredis method name. The TD-01 revision is pending via `/decide`.
+
 - **Root registration (async, from ConfigService):**
 
   ```ts
