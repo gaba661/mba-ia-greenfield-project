@@ -12,7 +12,7 @@ This is a monorepo with two main areas:
 
 - `nestjs-project/` — Backend API (NestJS 11, TypeScript, Express). Contains modules for users, channels, videos, comments, etc.
 - `docs/` — Project documentation, architecture diagrams, and planning.
-- `next-frontend/` (Next.js) — not yet initialized
+- `next-frontend/` — Frontend (Next.js, React, shadcn/Radix UI, react-hook-form + zod, typed API client generated from the backend `openapi.json` via `openapi-fetch`, MSW mocks, Playwright tests). Its own rules are in `next-frontend/CLAUDE.md`.
 
 ## Architecture (C4 Container Diagram)
 
@@ -22,8 +22,8 @@ See `docs/diagrams/software-arch.mermaid` for the full diagram. Key containers:
 - **API** (Nest.js) → business rules, auth, reads/writes DB, uploads to storage, publishes jobs to queue, sends emails
 - **Video Worker** (FFmpeg) → consumes jobs from queue, processes videos, updates DB and storage
 - **Database** (PostgreSQL) → users, channels, videos, comments, likes
-- **Object Storage** (S3/MinIO) → video files and thumbnails
-- **Message Queue** (TBD) → video processing job queue
+- **Object Storage** (S3-compatible; `pgsty/silo`, a MinIO fork) → video files and thumbnails; the browser uploads and streams through presigned URLs
+- **Message Queue** (BullMQ over Redis) → `video-processing` jobs (one per uploaded video) and the hourly `video-maintenance` sweep
 - **Email Service** (SMTP) → account confirmation and password recovery
 
 ## Docker Networking

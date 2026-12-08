@@ -12,6 +12,31 @@ services:
         condition: service_healthy
       mailpit:
         condition: service_started
+      redis:
+        condition: service_healthy
+      storage-init:
+        condition: service_completed_successfully
+
+  # Queue consumers (video processing and the hourly sweep): same image and
+  # code as the API, own entrypoint, no HTTP server and no published ports.
+  video-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    command: npm run start:worker:dev
+    # On a fresh clone node_modules does not exist until `npm install` runs in
+    # nestjs-api, so the first start fails; Docker keeps retrying until it can
+    # boot. A manual `docker compose stop` is respected.
+    restart: unless-stopped
+    volumes:
+      - .:/home/node/app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      storage-init:
+        condition: service_completed_successfully
 
   db:
     image: postgres:17
@@ -33,4 +58,56 @@ services:
       - "1025:1025"
       - "8025:8025"
 
+  redis:
+    image: redis:8.12.1
+    # BullMQ requires noeviction; AOF keeps queued jobs across restarts.
+    command: redis-server --maxmemory-policy noeviction --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
+  storage:
+    image: pgsty/silo:RELEASE.2026-12-07T07-00-00Z
+    command: server /data --console-address :9001
+    environment:
+      - MINIO_ROOT_USER=${S3_ACCESS_KEY_ID}
+      - MINIO_ROOT_PASSWORD=${S3_SECRET_ACCESS_KEY}
+      # Backstop only: longer than UPLOAD_DRAFT_TTL_HOURS so the app's hourly
+      # sweep always expires drafts first and records the state in the DB.
+      - MINIO_API_STALE_UPLOADS_EXPIRY=48h
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - storage-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  storage-init:
+    image: pgsty/silo:RELEASE.2026-12-07T07-00-00Z
+    entrypoint: ["/bin/sh", "/storage-init.sh"]
+    environment:
+      - S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID}
+      - S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY}
+      - S3_BUCKET=${S3_BUCKET}
+      - S3_TEST_BUCKET=${S3_TEST_BUCKET}
+      - STORAGE_CORS_ALLOWED_ORIGINS=${STORAGE_CORS_ALLOWED_ORIGINS:-http://localhost:3001}
+    volumes:
+      - ./docker/storage-init.sh:/storage-init.sh:ro
+    depends_on:
+      storage:
+        condition: service_healthy
+    restart: "no"
+
+volumes:
+  redis-data:
+  storage-data:
