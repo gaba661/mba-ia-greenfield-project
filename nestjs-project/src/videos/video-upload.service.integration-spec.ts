@@ -17,6 +17,7 @@ import {
   type ProcessVideoJobData,
 } from '../queue/queue.constants';
 import { QueueModule } from '../queue/queue.module';
+import { StorageUploadNotFoundError } from '../storage/storage.errors';
 import { StorageService } from '../storage/storage.service';
 import {
   cleanAllTables,
@@ -253,6 +254,45 @@ describe('VideoUploadService (integration)', () => {
         expect(row.upload_id).toBeNull();
         await expect(storage.headObject(row.source_key)).rejects.toThrow();
         expect(await queue.getJob(row.id)).toBeUndefined();
+      });
+    });
+
+    describe('abort', () => {
+      it('should discard the multipart in the storage and keep the row as failed', async () => {
+        const publicId = await startDraft();
+        const batch = await service.issuePartUrls(user.id, publicId, [1]);
+        const put = await fetch(batch.parts[0].url, {
+          method: 'PUT',
+          body: new Uint8Array(randomBytes(PART_SIZE)),
+        });
+        expect(put.status).toBe(200);
+        const before = await videoRepository.findOneByOrFail({
+          public_id: publicId,
+        });
+
+        await service.abort(user.id, publicId);
+
+        await expect(
+          storage.listParts(before.source_key, before.upload_id!),
+        ).rejects.toBeInstanceOf(StorageUploadNotFoundError);
+        const after = await videoRepository.findOneByOrFail({ id: before.id });
+        expect(after.status).toBe(VideoStatus.FAILED);
+        expect(after.failure_reason).toBe('UPLOAD_ABORTED');
+        expect(after.upload_id).toBeNull();
+      });
+
+      it('should still mark the draft failed when the storage already lost the upload', async () => {
+        const publicId = await startDraft();
+        const row = await videoRepository.findOneByOrFail({
+          public_id: publicId,
+        });
+        await storage.abortMultipartUpload(row.source_key, row.upload_id!);
+
+        await service.abort(user.id, publicId);
+
+        const after = await videoRepository.findOneByOrFail({ id: row.id });
+        expect(after.status).toBe(VideoStatus.FAILED);
+        expect(after.failure_reason).toBe('UPLOAD_ABORTED');
       });
     });
   });

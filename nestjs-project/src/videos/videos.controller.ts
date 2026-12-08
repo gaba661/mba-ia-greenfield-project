@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -215,5 +216,42 @@ export class VideosController {
     @Body() dto: CompleteUploadDto,
   ): Promise<CompleteUploadResponseDto> {
     return this.videoUploadService.complete(user.sub, publicId, dto.parts);
+  }
+
+  @Delete(':publicId/upload')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiBearerAuth('access-token')
+  @ApiParam({
+    name: 'publicId',
+    description: '11-character public id of the video',
+    example: 'dQw4w9WgXcQ',
+  })
+  @ApiOperation({
+    summary: 'Abort a video upload',
+    description:
+      "Aborts the owner's in-progress upload: the multipart upload is discarded in the storage and the draft is marked failed (UPLOAD_ABORTED). The video record is kept.",
+  })
+  @ApiResponse({ status: 204, description: 'Upload aborted' })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'VIDEO_NOT_FOUND (unknown id, or not the owner)',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      'VIDEO_NOT_IN_DRAFT (no longer awaiting upload, including a repeated abort)',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  async abort(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId', ParsePublicIdPipe) publicId: string,
+  ): Promise<void> {
+    await this.videoUploadService.abort(user.sub, publicId);
   }
 }

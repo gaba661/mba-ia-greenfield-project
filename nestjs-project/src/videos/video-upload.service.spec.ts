@@ -255,7 +255,7 @@ describe('VideoUploadService', () => {
     expect(storageService.createMultipartUpload).not.toHaveBeenCalled();
   });
 
-  describe('owned draft access (part URLs, parts and complete)', () => {
+  describe('owned draft access (part URLs, parts, complete and abort)', () => {
     const OWNER = 'owner-1';
     const DECLARED_SIZE = PART_SIZE * 2 + 10;
     // DECLARED_SIZE needs 3 parts of PART_SIZE.
@@ -305,6 +305,11 @@ describe('VideoUploadService', () => {
         (svc: VideoUploadService, user: string) =>
           svc.complete(user, 'AbCdEfGhIjK', allParts()),
       ],
+      [
+        'abort',
+        (svc: VideoUploadService, user: string) =>
+          svc.abort(user, 'AbCdEfGhIjK'),
+      ],
     ])('%s', (_name, call) => {
       it('should load the video by public id with its channel', async () => {
         storageService.listParts.mockResolvedValue([]);
@@ -332,6 +337,8 @@ describe('VideoUploadService', () => {
         expect(storageService.presignUploadPart).not.toHaveBeenCalled();
         expect(storageService.listParts).not.toHaveBeenCalled();
         expect(storageService.completeMultipartUpload).not.toHaveBeenCalled();
+        expect(storageService.abortMultipartUpload).not.toHaveBeenCalled();
+        expect(videosService.transition).not.toHaveBeenCalled();
       });
 
       it('should reject a video that is no longer a draft', async () => {
@@ -342,6 +349,8 @@ describe('VideoUploadService', () => {
         await expect(call(service, OWNER)).rejects.toBeInstanceOf(
           VideoNotInDraftException,
         );
+        expect(storageService.abortMultipartUpload).not.toHaveBeenCalled();
+        expect(videosService.transition).not.toHaveBeenCalled();
       });
     });
 
@@ -577,6 +586,52 @@ describe('VideoUploadService', () => {
         });
         expect(logError).toHaveBeenCalledTimes(1);
         logError.mockRestore();
+      });
+    });
+
+    describe('abort', () => {
+      it('should abort the row upload, then mark the draft failed as aborted', async () => {
+        const order: string[] = [];
+        storageService.abortMultipartUpload.mockImplementation(() => {
+          order.push('abort');
+          return Promise.resolve();
+        });
+        videosService.transition.mockImplementation(() => {
+          order.push('transition');
+          return Promise.resolve(true);
+        });
+
+        await expect(
+          service.abort(OWNER, 'AbCdEfGhIjK'),
+        ).resolves.toBeUndefined();
+
+        expect(storageService.abortMultipartUpload).toHaveBeenCalledWith(
+          'videos/video-1/source',
+          'upload-1',
+        );
+        expect(videosService.transition).toHaveBeenCalledWith(
+          'video-1',
+          VideoStatus.DRAFT,
+          VideoStatus.FAILED,
+          { failure_reason: 'UPLOAD_ABORTED', upload_id: null },
+        );
+        expect(order).toEqual(['abort', 'transition']);
+      });
+
+      it('should answer not in draft when another call already moved the video', async () => {
+        videosService.transition.mockResolvedValue(false);
+
+        await expect(
+          service.abort(OWNER, 'AbCdEfGhIjK'),
+        ).rejects.toBeInstanceOf(VideoNotInDraftException);
+      });
+
+      it('should propagate a storage failure without changing the video', async () => {
+        const failure = new Error('storage down');
+        storageService.abortMultipartUpload.mockRejectedValue(failure);
+
+        await expect(service.abort(OWNER, 'AbCdEfGhIjK')).rejects.toBe(failure);
+        expect(videosService.transition).not.toHaveBeenCalled();
       });
     });
   });

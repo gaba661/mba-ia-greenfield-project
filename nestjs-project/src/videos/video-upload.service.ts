@@ -284,12 +284,35 @@ export class VideoUploadService {
     return { publicId: video.public_id, status: VideoStatus.PROCESSING };
   }
 
-  /** Moves a draft to `failed` with the reason, releasing its upload id. */
+  /**
+   * Aborts the owner's in-progress upload: the storage multipart is discarded
+   * and the draft becomes `failed`. The row is kept as an audit trail.
+   */
+  async abort(userId: string, publicId: string): Promise<void> {
+    const video = await this.findOwnedDraft(userId, publicId);
+    // Idempotent toward the storage: an upload it no longer knows is a no-op.
+    await this.storageService.abortMultipartUpload(
+      video.source_key,
+      video.upload_id!,
+    );
+    const moved = await this.failDraft(
+      video,
+      VIDEO_FAILURE_REASONS.UPLOAD_ABORTED,
+    );
+    if (!moved) {
+      throw new VideoNotInDraftException();
+    }
+  }
+
+  /**
+   * Moves a draft to `failed` with the reason, releasing its upload id.
+   * Returns `false` when the video had already left `draft`.
+   */
   private async failDraft(
     video: Video,
     reason: VideoFailureReason,
-  ): Promise<void> {
-    await this.videosService.transition(
+  ): Promise<boolean> {
+    return this.videosService.transition(
       video.id,
       VideoStatus.DRAFT,
       VideoStatus.FAILED,

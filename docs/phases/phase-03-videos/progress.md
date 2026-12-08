@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 8/15 completed
+**SIs:** 9/15 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e validação de env
 - **Status:** completed
@@ -83,9 +83,12 @@
   - Out of scope (same as SI-03.6): `openapi.json` still lacks the phase's new endpoints; regenerate with `npm run openapi:export`.
 
 ### SI-03.9 — Endpoint DELETE /videos/:publicId/upload (abort explícito)
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 69 passing — `video-upload.service.spec.ts` + `video-upload.service.integration-spec.ts` + `videos.module.spec.ts` 64 (new: `abort` in the shared ownership/status block plus 3 unit cases, and 2 integration cases), spec-derived `test/videos-upload-abort.e2e-spec.ts` 5 (from `specs/videos-upload-abort.plan.md`); full `npm test` 286 passing (35 suites), `npm run test:e2e` 77 passing (7 suites), `tsc --noEmit` clean, eslint clean on the changed files
+- **Observations:**
+  - `abort` reuses the private `failDraft` helper from SI-03.8, which now returns the transition result (`false` → `VideoNotInDraftException`); its other callers ignore the value.
+  - The `NoSuchUpload` case is handled inside `StorageService.abortMultipartUpload` (SI-03.3), so the unit test cannot tell it apart from a normal abort; the integration test covers it by aborting the multipart in the storage first and checking that `abort` still marks the draft `failed`/`UPLOAD_ABORTED`.
+  - The shared ownership/status unit tests now also assert that no storage abort and no transition happen for a non-owner or a non-draft video.
 
 ### SI-03.10 — Adaptadores de mídia: MediaProbe, ThumbnailRenderer e allowlist de reprodução
 - **Status:** pending
