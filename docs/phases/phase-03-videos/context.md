@@ -3,12 +3,11 @@ kind: phase
 name: phase-03-videos
 sources_mtime:
   docs/project-plan.md: "2026-12-07T17:10:50-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T22:29:13-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-08T08:03:17-03:00"
   docs/decisions/technical-decisions-openapi-docs-nestjs.md: "2026-12-07T18:37:38-03:00"
   docs/phases/phase-01-configuracao-base/context.md: "2026-12-07T18:37:38-03:00"
   docs/phases/phase-02-auth/context.md: "2026-12-07T18:37:38-03:00"
   docs/phases/phase-02-auth-frontend/context.md: "2026-12-07T18:37:38-03:00"
-  docs/phases/phase-03-videos/library-refs.md: "2026-12-07T22:29:52-03:00"
   .claude/skills/testing-guide-nestjs-project/SKILL.md: "2026-12-07T17:10:50-03:00"
 ---
 
@@ -49,8 +48,8 @@ sources_mtime:
 
 | Ref | Source | Scope | Topic | Status | Decision | Libraries |
 |-----|--------|-------|-------|--------|----------|-----------|
-| phase-03-videos/TD-01 | phase | Backend | Queue Technology for Background Processing | decided | A (BullMQ + Redis via `@nestjs/bullmq`) | @nestjs/bullmq@^12.0.2, bullmq@^6 |
-|     └─ Last revision: 2026-12-07 — Libraries line filled with `@nestjs/bullmq@^12.0.2, bullmq@^6`, the versions… | | | | | | |
+| phase-03-videos/TD-01 | phase | Backend | Queue Technology for Background Processing | decided | A (BullMQ + Redis via @nestjs/bullmq) | @nestjs/bullmq@11.0.5, bullmq@^6, ioredis@^5 |
+|     └─ Last revision: 2026-12-08 — Libraries line revised to `@nestjs/bullmq@11.0.5` (pinned exactly), `bullmq@^6… | | | | | | |
 | phase-03-videos/TD-02 | phase | Backend | Object Storage Server Image (local S3-compatible) | decided | A (Pigsty-maintained MinIO fork, fixed tag) | — |
 |     └─ Last revision: 2026-12-07 — Image confirmed as `pgsty/silo:RELEASE.2026-12-07T07-00-00Z`, the fork's… | | | | | | |
 | phase-03-videos/TD-03 | phase | Backend | S3 Client Library | decided | A (AWS SDK v3 client-s3 + s3-request-presigner) | @aws-sdk/client-s3@^3.1186.0, @aws-sdk/s3-request-presigner@^3.1186.0 |
@@ -99,10 +98,11 @@ _Source files:_
 ### phase-03-videos/TD-01
 
 **Recommendation:** It has the richest built-in support for what TD-09/TD-11 need (deterministic `jobId`, attempts/backoff, stalled recovery, job schedulers) behind an official Nest module that is confirmed compatible with Nest 11. Redis is a small, well-understood addition to Compose. Pin `@nestjs/bullmq@^12.0.2` + `bullmq@^6`. Pin Redis to a **fixed tag**, e.g. `redis:8.12.1` (GA on Docker Hub, 2026-12-05; no `latest`), started with `--maxmemory-policy noeviction --appendonly yes`. B is the credible "no new service" alternative, but it is too new to bet the phase on.
-**Libraries:** @nestjs/bullmq@^12.0.2, bullmq@^6
+**Libraries:** @nestjs/bullmq@11.0.5, bullmq@^6, ioredis@^5
 
 **Revisions:**
 - 2026-12-07 — Libraries line filled with `@nestjs/bullmq@^12.0.2, bullmq@^6`, the versions pinned in the Recommendation; the Redis image tag stays in the prose as infrastructure (IC-1). Rationale: Libraries line omitted when the decision was recorded.
+- 2026-12-08 — Libraries line revised to `@nestjs/bullmq@11.0.5` (pinned exactly), `bullmq@^6`, `ioredis@^5`; Option A (BullMQ + Redis) unchanged. Rationale: `@nestjs/bullmq` 12.x and `@nestjs/bull-shared` 12.x are pure ESM and break the project's CommonJS Jest setup; 11.0.5 is the last CommonJS line (peers `@nestjs/core` ^10 || ^11, `bullmq` ^3 … ^6) and the version Context7 documents. `ioredis` is an optional peer of `bullmq` 6 and must be installed, or no queue connects (found while implementing SI-03.5).
 
 ### phase-03-videos/TD-02
 
