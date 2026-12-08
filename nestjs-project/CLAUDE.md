@@ -156,6 +156,8 @@ Conventions for **how to write** each kind of test (mocking patterns, AAA struct
 These settings are required in `package.json` (jest config) and `test/jest-e2e.json` for the project's tests to work correctly:
 
 - `setupFiles: ["dotenv/config"]` — without this, `.env` is not loaded inside the Jest process. `DB_HOST`, `JWT_SECRET`, etc. fall back to undefined or to the host's `localhost`, breaking container-to-container DNS.
+- `src/test/test-env.ts` right after `dotenv/config` in `setupFiles` (both configs) — isolates tests from the dev stack: `S3_BUCKET` becomes `S3_TEST_BUCKET`, `BULLMQ_PREFIX` becomes `test`, `S3_PUBLIC_ENDPOINT` points at the internal `S3_ENDPOINT` (presigned URLs must be reachable from inside the container) and the upload part size drops to 5 MiB (the S3 minimum).
+- `test/jest-e2e.json` runs the `@nestjs/swagger` CLI plugin as a ts-jest `astTransformers.before` (`test/swagger-plugin.transformer.js`, same options as `nest-cli.json`), so `/api/docs-json` in e2e has the real DTO schemas. Keep both option sets in sync.
 - `testRegex: '.*\\.(spec|integration-spec)\\.ts$'` — covers both unit (`*.spec.ts`) and integration (`*.integration-spec.ts`) suffixes.
 - `maxWorkers: 1` (in both configs) — integration and e2e suites share one database, so plain `npm test` and `npm run test:e2e` must run suites one at a time (same effect as `--runInBand`).
 
@@ -185,6 +187,35 @@ NestJS with standard module structure. Source lives in `src/`, compiled output i
 
 - Each domain feature gets its own module (e.g., `UsersModule`, `VideosModule`) registered in `AppModule`
 - Controllers handle HTTP routing; Services hold business logic; both are scoped to their module
+
+## Videos (Phase 03)
+
+Upload, processing, unique URL, streaming and download. Decisions: `docs/decisions/technical-decisions-phase-03-videos.md`; plan and evidence: `docs/phases/phase-03-videos/`.
+
+**Modules**
+- `videos/` — `Video` entity (`videos` table, FK `channel_id` → `channels`, `ON DELETE CASCADE`), `VideosService` (reads and the conditional `transition(id, from, to, patch)`), `VideoUploadService` (multipart handshake), `VideoDeliveryService` (presigned playback URLs), `VideoProcessingProducer`, `VideosController`.
+- `storage/` — `StorageService` over AWS SDK v3 with **two S3 clients**: the internal one (`S3_ENDPOINT`, e.g. `http://storage:9000`) does every call; the public one (`S3_PUBLIC_ENDPOINT`, the host the browser reaches) only signs URLs. `forcePathStyle`, checksums `WHEN_REQUIRED`.
+- `queue/` — `BullModule.forRootAsync` (Redis `REDIS_HOST`/`REDIS_PORT`, key prefix `BULLMQ_PREFIX`); queue/job names and job options in `queue.constants.ts`. Versions: `@nestjs/bullmq` pinned to `11.0.5` (12.x is ESM-only and breaks the CommonJS Jest), `bullmq` `^6`, `ioredis` `^5` (optional peer of `bullmq` 6 that must be installed).
+- `media/` — `ffprobe`/`ffmpeg` adapters (`MediaProbe`, `ThumbnailRenderer`, timeout `MEDIA_PROCESS_TIMEOUT_SECONDS`) and the playable-format allowlist (`playback-allowlist.ts`).
+- `video-processing/` — consumers, loaded only by the worker (`WorkerModule`, `src/worker.ts`): `VideoProcessor` (`video-processing` queue, job `process`) and the hourly sweep (`video-maintenance` queue, job scheduler `video-maintenance-sweep`).
+
+**Routes** (`/videos`; `:publicId` is the 11-char base64url id of the unique URL)
+| Route | Auth | Result |
+|---|---|---|
+| `POST /videos` `{title, sizeBytes, contentType}` | owner (JWT) | 201 draft + `partSizeBytes`/`partCount`; opens the S3 multipart upload. `title` trimmed, 1–100; `contentType` exactly `video/mp4`, `video/quicktime` or `video/webm` (else 422 `UNSUPPORTED_FORMAT`); `sizeBytes` ≤ `UPLOAD_MAX_SIZE_BYTES` (10 GiB, else 422 `UPLOAD_TOO_LARGE`) |
+| `POST /videos/:publicId/upload/part-urls` `{partNumbers}` | owner | 200 presigned PUT URLs (≤ 100 per call, TTL `UPLOAD_PART_URL_TTL_SECONDS`) |
+| `GET /videos/:publicId/upload/parts` | owner | 200 parts already in storage (resume) |
+| `POST /videos/:publicId/upload/complete` `{parts}` | owner | 202 `processing`; checks parts and real size, enqueues `process` |
+| `DELETE /videos/:publicId/upload` | owner | 204; aborts the multipart, video → `failed` (`UPLOAD_ABORTED`) |
+| `GET /videos/:publicId` | public | 200 only when `ready`: metadata + presigned `streamUrl`, `downloadUrl` (`attachment`), `thumbnailUrl` (TTL `STREAM_URL_TTL_SECONDS`); otherwise 404 |
+
+Upload routes answer 404 `VIDEO_NOT_FOUND` to a non-owner (never 403) and 409 `VIDEO_NOT_IN_DRAFT` outside `draft`. Video bytes never pass through the API: the browser PUTs parts straight to the storage, and streaming/download are presigned GETs served by the storage (Range → 206).
+
+**Lifecycle:** `draft` → `processing` → `ready` | `failed`, always through `VideosService.transition` (conditional update, so concurrent moves cannot both win). `failure_reason` (required when `failed`, DB check constraint): `UPLOAD_SIZE_MISMATCH`, `UPLOAD_EXPIRED`, `UPLOAD_ABORTED`, `UNSUPPORTED_FORMAT`, `PROCESSING_FAILED`. The worker reads the source through a presigned GET (`WORKER_SOURCE_URL_TTL_SECONDS`), runs `ffprobe`, checks the allowlist, renders a JPEG thumbnail (1280 px wide, frame at 10%) and stores duration, size, dimensions, codecs and container. Job: 3 attempts with backoff; an `UnrecoverableError` (format refused, stalled job) is final at once. The sweep (`UPLOAD_DRAFT_TTL_HOURS`, `VIDEO_RECONCILE_AFTER_MINUTES`) expires abandoned drafts and re-enqueues or fails videos stuck in `processing`.
+
+**Storage keys:** `videos/{id}/source` (`source_key`, set at initiate) and `videos/{id}/thumbnail.jpg` (`thumbnail_key`, set by the worker).
+
+**OpenAPI:** `npm run openapi:export` runs `nest build && node dist/openapi-export.js`, so the CLI plugin fills the DTO schemas, and writes `openapi.json`. The copy in `next-frontend/` is refreshed separately (`scripts/sync-openapi.sh`).
 
 ## Code Conventions
 
