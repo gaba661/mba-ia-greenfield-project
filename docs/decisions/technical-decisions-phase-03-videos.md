@@ -517,6 +517,7 @@ _Subprojects in scope:_
 
 **Revisions:**
 - 2026-12-07 — The `POST /videos` (initiate) body carries a required `contentType` string next to `sizeBytes`. Missing or not a string → 400 `VALIDATION_ERROR` (class-validator, phase-02-auth/TD-06). Any value other than exactly `video/mp4`, `video/quicktime` or `video/webm` → 422 `UNSUPPORTED_FORMAT`, checked in the service before `CreateMultipartUpload`, and no row is created. The value is not stored: the worker's ffprobe check stays the source of truth, and delivery derives the Content-Type from `container_format`. Rationale: the Decision already says initiate accepts only these three types, but the phase plan sent only `sizeBytes`, so nothing actually ran the initiate check.
+- 2026-12-07 — Fixed `container_format` → Content-Type mapping, kept as one pure function in the videos module: a `format_name` in the `mov,mp4,…` family (`mov,mp4,m4a,3gp,3g2,mj2`) → `video/mp4`; `matroska,webm` → `video/webm`. ffprobe reports the same `format_name` for MP4 and QuickTime files, so both are served as `video/mp4`, which browsers play for both. Only these two families can reach `ready` (worker allowlist above), so any other value is a bug and the function throws. `container_format` keeps the raw ffprobe `format_name`; no new column. Delivery applies the result as `ResponseContentType` on the presigned `streamUrl`/`downloadUrl` (TD-17). Rationale: ffprobe cannot tell MP4 from MOV, and `video/mp4` plays for both (AMB-6).
 
 ---
 
@@ -587,6 +588,7 @@ _Subprojects in scope:_
 
 **Revisions:**
 - 2026-12-07 — One TTL for `streamUrl`, `downloadUrl` and `thumbnailUrl`: `STREAM_URL_TTL_SECONDS`, default 21600 (6 h), env-configurable like TD-08's. On expiry the client fetches `GET /videos/:publicId` again for fresh URLs and resumes playback at `currentTime` (a `<video>` error / 403 on a Range request triggers it). A download already in progress is unaffected, because S3 checks the signature when the GET starts (AMB-4). Rationale: 6 h, client refetches.
+- 2026-12-07 — `streamUrl` and `downloadUrl` are presigned with `ResponseContentType` set from TD-15's `container_format` → Content-Type mapping (`video/mp4` or `video/webm`); `downloadUrl` keeps `ResponseContentDisposition: attachment`. Rationale: the storage object carries no reliable Content-Type, so the API sets it per URL (AMB-6).
 
 ---
 

@@ -1,11 +1,11 @@
 ---
 kind: phase
 name: phase-03-videos
-status: clean
+status: dirty
 issue_count: 0
 sources_mtime:
-  docs/phases/phase-03-videos/context.md: "2026-12-07T19:23:29-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T19:21:51-03:00"
+  docs/phases/phase-03-videos/context.md: "2026-12-07T22:25:44-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T22:19:48-03:00"
 issues:
   - id: IC-1
     status: resolved
@@ -95,6 +95,10 @@ issues:
     status: resolved
     summary: "Presigned URLs used inside Compose (worker, e2e) vs TD-04 public-host signing"
     resolved_by: phase-03-videos/TD-18
+  - id: AMB-6
+    status: resolved
+    summary: "TD-15: container_format → Content-Type mapping undefined (mp4/mov look alike)"
+    resolved_by: phase-03-videos/TD-15
 advisories: []
 ---
 
@@ -104,61 +108,33 @@ advisories: []
 
 ### Inconsistencies
 
-_None._ The TD-18 revision (test env sets `S3_PUBLIC_ENDPOINT` to the internal storage host) is consistent with TD-04: both S3 clients stay wired, browser-facing URLs still use the public client outside tests, and the worker's source-read URL is still signed with the internal client (TD-04, TD-14). TD-09 (stale drafts marked `failed`) and TD-08 (failed size check at Complete) fill in the `draft → failed` edge of TD-10's lifecycle without contradicting it. Every TD that pins npm packages lists them in its Libraries line.
+_None._ The three new revisions agree with each other and with the TDs around them. TD-05 sets `source_key` at initiate and `thumbnail_key` from the worker. TD-10 adds a required `title`. TD-15 adds a required `contentType` checked before `CreateMultipartUpload`, with no row created on rejection. The `videos/{videoId}/source` key matches TD-05's layout. The worker's `thumbnail.jpg` matches TD-13's JPEG frame policy. A nullable `thumbnail_key` fits TD-10's `draft → processing → ready | failed` lifecycle. `contentType` travels next to `sizeBytes` in the same initiate body that TD-08 uses for the declared size. No TD has `Scope: Frontend`, so the orphan check does not fire.
 
 ### Ambiguities
 
-_None._ All 9 capability bullets can be split into concrete SIs. The open parameters (TTLs, part size, size limit, persisted metadata, thumbnail frame policy, access rule for streaming and download) are each set by a TD or a revision.
+_None open._ AMB-6 resolved — see `## Resolved Issues`.
 
 ### Missing Decisions
 
-_None._ All 9 capability bullets map to ≥1 TD in `## Capability Coverage`. The HTTP error format for `nestjs-project` is already set by `phase-02-auth/TD-07`. Decisão #29 (contract sync) does not fire because the UI inventory is deferred. In any case, the FE↔BE contract strategy is inherited from `openapi-docs-nestjs/TD-02`.
+_None._ All 9 capability bullets map to ≥1 TD in `## Capability Coverage`. The HTTP error format for `nestjs-project` already comes from `phase-02-auth/TD-07`, and the new 400 `VALIDATION_ERROR` and 422 `UNSUPPORTED_FORMAT` codes (TD-15) follow that format. Decisão #29 (contract sync) does not fire, because the UI inventory is deferred.
 
 ### Dependency Gaps
 
-_None._ Phases 01/02 deliver the prerequisites: authenticated users and channels, the error envelope, namespaced config and the TypeORM setup. Inside the phase, the order (storage and queue services → upload/draft → processing/thumbnail → URL → streaming/download) follows the capability list.
+_None._ Phases 01/02 deliver the prerequisites: authenticated users and channels, the error format, namespaced config and the TypeORM setup. Inside the phase, the order follows the capability list: storage and queue → upload/draft → processing/thumbnail → URL → streaming/download. The new `title`, `source_key` and `thumbnail_key` columns belong to the draft entity created in the upload/draft step.
 
 ### Inherited Constraint Conflicts
 
-_None._ None of the 18 decided current-scope TDs conflicts with an inherited convention or TD. The new env keys (`S3_*`, `UPLOAD_*`, `STREAM_URL_TTL_SECONDS`, `WORKER_SOURCE_URL_TTL_SECONDS`, worker concurrency, Redis) must follow the `registerAs` per-domain config and Joi validation conventions from phase 01, plus the Docker service-name networking rule. The TD-18 test override (`http://storage:9000`) uses the service name, as that rule requires. Direct browser ↔ storage transfer (TD-07, TD-17) is compatible with the strict-BFF model in `phase-02-auth-frontend/TD-01`, which covers NestJS calls only. TD-18's real-infra policy is one of the two options the inherited testing requirement for storage side effects allows ("real capture service or local adapter").
+_None._ The `title` (TD-10) and `contentType` (TD-15) checks use class-validator, as `phase-02-auth/TD-06` requires. The 400/422 responses use the `phase-02-auth/TD-07` error format. The new columns ship through migrations, consistent with the inherited `synchronize: false` convention. The earlier findings still hold: the env keys follow `registerAs` + Joi (phase 01) and the Docker service-name rule, and direct browser ↔ storage transfer is compatible with the strict-BFF model in `phase-02-auth-frontend/TD-01`.
 
 ### Unresolved Open Questions
 
-_None._ No TD is `pending`, and the UI inventory has no open questions (inventory deferred).
+_None._ No TD is `pending`. The UI inventory is deferred, so it has no open questions.
 
 ### UI Coverage Gaps
 
 _None._ The UI inventory is deferred (`_No screen inventory — UI↔API sync deferred._`), so Check 7 does not apply.
 
-_Check 8 (cross-slice coverage) suppressed: Phase 03 has a single slice (`phase-03-videos`). No custom rules loaded (`docs/rules/plan-validate/` absent)._
-
-## Resolved Issues`.
-
-### Ambiguities
-
-_None open._ AMB-1 to AMB-5 resolved — see `## Resolved Issues`.
-
-### Missing Decisions
-
-_None._ All 9 capability bullets map to ≥1 TD in `## Capability Coverage`. The HTTP error format for `nestjs-project` is already set by `phase-02-auth/TD-07`. Decisão #29 (contract sync) does not fire because the UI inventory is deferred, and the FE↔BE contract strategy is in any case inherited from `openapi-docs-nestjs/TD-02`.
-
-### Dependency Gaps
-
-_None._ The prerequisites (authenticated users and channels, the error envelope, namespaced config, TypeORM setup) are delivered by Phases 01/02. Within the phase, the order (storage and queue services → upload/draft → processing/thumbnail → URL → streaming/download) follows the capability list.
-
-### Inherited Constraint Conflicts
-
-_None._ None of the 18 decided current-scope TDs conflicts with an inherited convention or TD. TD-04's `S3_*` env keys, the upload and worker settings (TD-08, TD-12) and the new Redis/storage services must follow the `registerAs` per-domain config + Joi validation conventions (phase 01) and the Docker service-name networking rule. That is compliance, not conflict. Direct browser ↔ storage transfer (TD-07, TD-17) does not break the strict-BFF model inherited from `phase-02-auth-frontend/TD-01`, which governs NestJS calls only. The new endpoints carry the explicit `@nestjs/swagger` decorators required by the `openapi-docs-nestjs/TD-01` revision and the `phase-02-auth/TD-07` error envelope.
-
-### Unresolved Open Questions
-
-_None open._ OQ-1 to OQ-16 resolved — see `## Resolved Issues`.
-
-### UI Coverage Gaps
-
-_None._ UI inventory is deferred (`_No screen inventory — UI↔API sync deferred._`), so Check 7 does not apply.
-
-_Check 8 (cross-slice coverage) suppressed — Phase 03 has a single slice (`phase-03-videos`). No custom rules loaded (`docs/rules/plan-validate/` absent)._
+_Check 8 (cross-slice coverage) was skipped: Phase 03 has a single slice (`phase-03-videos`). No custom rules were loaded (`docs/rules/plan-validate/` does not exist)._
 
 ## Resolved Issues
 
@@ -185,3 +161,4 @@ _Check 8 (cross-slice coverage) suppressed — Phase 03 has a single slice (`pha
 - **OQ-16** — `phase-03-videos/TD-18` decided: Test Infrastructure — A (real Compose infra, test bucket + queue prefix). `resolved_by: phase-03-videos/TD-18`.
 - **AMB-4** — TTL of the presigned GET URLs. Answer: one `STREAM_URL_TTL_SECONDS` (default 21600 = 6 h) for `streamUrl`, `downloadUrl` and `thumbnailUrl`; on expiry the client fetches `GET /videos/:publicId` again and resumes at `currentTime` (a download in progress is unaffected). The worker gets its own `WORKER_SOURCE_URL_TTL_SECONDS` (default 900 = 15 min), signed again per attempt, with the ffprobe/ffmpeg timeout below it. Recorded as `**Revisions:**` entries on TD-17 and TD-14. `resolved_by: phase-03-videos/TD-17` (+ `phase-03-videos/TD-14`).
 - **AMB-5** — Presigned URLs used inside Compose. Worker: already decided, no TD edit. TD-04 (worker-side presigns) and TD-14 (signed per attempt) both say the source-read URL is signed with the internal client (`S3_ENDPOINT`). e2e: the test env sets `S3_PUBLIC_ENDPOINT` to the internal storage host (`http://storage:9000`), so the scripted multipart client inside `nestjs-api` reaches every presigned URL. Both clients stay wired, and a unit test checks the public host on browser-facing URLs. Recorded as a `**Revisions:**` entry on TD-18. `resolved_by: phase-03-videos/TD-18`.
+- **AMB-6** — `container_format` → Content-Type mapping. Answer (a): a fixed mapping in one pure function of the videos module — the `mov,mp4,…` family → `video/mp4` (ffprobe cannot tell MP4 from MOV; browsers play both as `video/mp4`), `matroska,webm` → `video/webm`, any other value throws (only these two can reach `ready`). `container_format` keeps the raw `format_name`; no new column. Applied as `ResponseContentType` on the presigned `streamUrl`/`downloadUrl`. Recorded as `**Revisions:**` entries on TD-15 and TD-17. `resolved_by: phase-03-videos/TD-15` (+ `phase-03-videos/TD-17`).
