@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 2/15 completed
+**SIs:** 3/15 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e validação de env
 - **Status:** completed
@@ -23,9 +23,13 @@
   - The subproject `README.md` was still the Nest starter text; added a "Development environment" section with the service table and readiness checks, leaving the rest as is.
 
 ### SI-03.3 — StorageModule: clientes S3 interno e público e StorageService
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 16 passing (`storage.module.spec.ts` 1, `storage.service.spec.ts` 7, `storage.service.integration-spec.ts` 8)
+- **Observations:**
+  - Added `src/storage/storage.types.ts` (`CompletedPart`, `StoredPart`, `PresignGetObjectOptions`) to keep the service signatures typed; not listed in the plan's technical actions.
+  - `listParts` follows `IsTruncated`/`NextPartNumberMarker` pagination (S3 returns up to 1000 parts per page), and translates `NoSuchUpload` into `StorageUploadNotFoundError`; the extra integration test covers that path because SI-03.7 maps it to `UPLOAD_EXPIRED`.
+  - The presign unit test overrides `storageConfig.KEY` with distinct internal/public hosts, because the test env makes `S3_PUBLIC_ENDPOINT` equal to `S3_ENDPOINT` (TD-18).
+  - Integration tests write under a random `storage-it/<uuid>/` prefix in the test bucket and abort/delete everything in `afterAll`; verified the bucket has no leftover objects or incomplete uploads after the run.
 
 ### SI-03.4 — Entidade Video, migration e VideosService
 - **Status:** pending
