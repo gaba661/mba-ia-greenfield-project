@@ -1,6 +1,6 @@
 # phase-03-videos — Progress
 
-**Status:** in_progress
+**Status:** completed
 **SIs:** 15/15 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e validação de env
@@ -167,3 +167,12 @@
   - **Pending for Phases 04/05:** `GET /videos/:publicId` is under the inherited global throttle of 10 req/min per IP (`AuthModule`). A page that lists or plays many videos will get `429`s. Decide on a playback-specific limit or `@SkipThrottle` there (see SI-03.14).
   - The unit-runner `src/openapi-export.integration-spec.ts` still runs `exportSpec` through ts-jest without the plugin (the `jest` config in `package.json` has no `astTransformers`). Its assertions do not depend on DTO schemas, so it passes. Note it for whoever extends that spec.
   - Historical docs of `task-openapi-docs-nestjs` (`library-refs.md`) still show the old ts-node script; they were left as they are.
+
+## Final verification (2026-12-08)
+
+- `npm test`: 391 passing (48 suites)
+- `npm run test:e2e`: 92 passing (9 suites)
+- `npx tsc --noEmit`: clean
+- `npm run lint`: 0 errors (1 pre-existing warning in `auth.service.integration-spec.ts`)
+- `npm run build`: emits `dist/main.js` and `dist/worker.js` (and `dist/openapi-export.js`)
+- Migration `CreateVideos1796726631537` applied; `nestjs-project/openapi.json` has the six `/videos` operations and `InitiateUploadDto.required` = `title`, `sizeBytes`, `contentType`; Compose `redis`, `storage`, `video-worker` running, `storage-init` exited 0.
