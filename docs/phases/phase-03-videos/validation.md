@@ -4,8 +4,8 @@ name: phase-03-videos
 status: clean
 issue_count: 0
 sources_mtime:
-  docs/phases/phase-03-videos/context.md: "2026-12-07T22:29:52-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T22:29:13-03:00"
+  docs/phases/phase-03-videos/context.md: "2026-12-08T09:01:10-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-08T08:03:17-03:00"
 issues:
   - id: IC-1
     status: resolved
@@ -108,59 +108,36 @@ advisories: []
 
 ### Inconsistencies
 
-_None._ The two AMB-6 revisions agree with each other and with the TDs around them. TD-15 maps the `mov,mp4,…` family to `video/mp4` and `matroska,webm` to `video/webm`, and throws on anything else. TD-17 applies that result as `ResponseContentType` on `streamUrl` and `downloadUrl`, and `downloadUrl` keeps `ResponseContentDisposition: attachment`. The mapping matches the three types initiate accepts (`video/mp4`, `video/quicktime`, `video/webm`, TD-15 first revision): QuickTime is served as `video/mp4`, which is consistent because ffprobe reports the same `format_name` for both. `container_format` keeps the raw value, so no column is added beyond TD-05 (`source_key`, `thumbnail_key`) and TD-10 (`title`). TD-17's statement that "the storage object carries no reliable Content-Type" fits TD-15's rule that the initiate `contentType` is not stored. No TD has `Scope: Frontend`, so the orphan check does not fire.
+_None._ The new TD-01 revision (2026-12-08) pins `@nestjs/bullmq@11.0.5` and adds `ioredis@^5`, and the Decisions Index shows those libraries. The Recommendation text still says `@nestjs/bullmq@^12.0.2`. That is not a conflict: under the history model the prose stays as written, and the newest `**Revisions:**` entry is what counts. The entry gives the reason (12.x is ESM-only and breaks the CommonJS Jest setup), and option A (BullMQ + Redis) is unchanged. The Content-Type rules still agree: TD-15 maps `container_format` to `video/mp4` or `video/webm`, TD-17 uses that value as `ResponseContentType`, and initiate accepts only `video/mp4`, `video/quicktime` and `video/webm`. No TD has `Scope: Frontend`, so the orphan check does not fire. The UI inventory is deferred, so the UI ↔ Scope check does not apply.
 
 ### Ambiguities
 
-_None._ The 9 capability bullets break down into concrete SIs. TTLs (AMB-4), presigning inside Compose (AMB-5) and the delivery Content-Type (AMB-6) are resolved.
+_None._ Each of the 9 capability bullets breaks down into concrete SIs. Access (AMB-1), metadata (AMB-2), subprojects (AMB-3), TTLs (AMB-4), presigning inside Compose (AMB-5) and delivery Content-Type (AMB-6) are all resolved in the TDs.
 
 ### Missing Decisions
 
-_None._ All 9 capability bullets map to ≥1 TD in `## Capability Coverage`. The HTTP error format for `nestjs-project` comes from `phase-02-auth/TD-07`, and the 400 `VALIDATION_ERROR` and 422 `UNSUPPORTED_FORMAT` responses (TD-15) follow it. Decisão #29 (contract sync) does not fire, because the UI inventory is deferred.
+_None._ All 9 capability bullets map to at least one TD in `## Capability Coverage`. The HTTP error format for `nestjs-project` comes from `phase-02-auth/TD-07`, and the 400 `VALIDATION_ERROR` and 422 `UNSUPPORTED_FORMAT` responses (TD-15) follow it. Decisão #29 (contract sync) does not fire because the UI inventory is deferred.
 
 ### Dependency Gaps
 
-_None._ Phases 01/02 deliver the prerequisites: authenticated users and channels, the JWT guard, the error format, namespaced config and the TypeORM setup. Inside the phase, the order follows the capability list: storage and queue → upload/draft → processing/thumbnail → URL → streaming/download. The Content-Type mapping (TD-15) depends only on `container_format`, which the processing step writes before delivery reads it.
+_None._ Phases 01 and 02 deliver what this phase needs: authenticated users and channels, the JWT guard, the error format, namespaced config and the TypeORM setup. Inside the phase, the work follows the order of the capability list: storage and queue → upload and draft → processing and thumbnail → URL → streaming and download. The `ioredis` peer added by the TD-01 revision is an install-time dependency of the queue step, not a gap from an earlier phase.
 
 ### Inherited Constraint Conflicts
 
-_None._ The `title` (TD-10) and `contentType` (TD-15) checks use class-validator, as `phase-02-auth/TD-06` requires. The 400/422 responses use the `phase-02-auth/TD-07` format. The new env keys (`STREAM_URL_TTL_SECONDS`, `WORKER_SOURCE_URL_TTL_SECONDS`, `UPLOAD_*`, `S3_*`) follow `registerAs` + Joi (phase 01) and the Docker service-name rule. Direct browser ↔ storage transfer is compatible with the strict-BFF model in `phase-02-auth-frontend/TD-01`.
+_None._ `@nestjs/bullmq@11.0.5` declares `@nestjs/core ^10 || ^11` as a peer, so it fits the project's Nest 11 base. The `title` (TD-10) and `contentType` (TD-15) checks use class-validator, as `phase-02-auth/TD-06` requires. The 400 and 422 responses use the `phase-02-auth/TD-07` format. The env keys (`S3_*`, `UPLOAD_*`, `STREAM_URL_TTL_SECONDS`, `WORKER_SOURCE_URL_TTL_SECONDS`) follow the phase 01 `registerAs` + Joi convention and the Docker service-name rule. Direct transfer between the browser and storage fits the strict-BFF model in `phase-02-auth-frontend/TD-01`.
 
 ### Unresolved Open Questions
 
-_None._ No TD is `pending`. The UI inventory is deferred, so it has no open questions.
+_None._ No TD is `pending`. The UI inventory is deferred, so it adds no open questions.
 
 ### UI Coverage Gaps
 
 _None._ The UI inventory is deferred (`_No screen inventory — UI↔API sync deferred._`), so Check 7 does not apply.
 
-_Check 8 (cross-slice coverage) was skipped: Phase 03 has a single slice (`phase-03-videos`). No custom rules were loaded (`docs/rules/plan-validate/` does not exist)._
-
-## Resolved Issues`.
-
-### Missing Decisions
-
-_None._ All 9 capability bullets map to ≥1 TD in `## Capability Coverage`. The HTTP error format for `nestjs-project` already comes from `phase-02-auth/TD-07`, and the new 400 `VALIDATION_ERROR` and 422 `UNSUPPORTED_FORMAT` codes (TD-15) follow that format. Decisão #29 (contract sync) does not fire, because the UI inventory is deferred.
-
-### Dependency Gaps
-
-_None._ Phases 01/02 deliver the prerequisites: authenticated users and channels, the error format, namespaced config and the TypeORM setup. Inside the phase, the order follows the capability list: storage and queue → upload/draft → processing/thumbnail → URL → streaming/download. The new `title`, `source_key` and `thumbnail_key` columns belong to the draft entity created in the upload/draft step.
-
-### Inherited Constraint Conflicts
-
-_None._ The `title` (TD-10) and `contentType` (TD-15) checks use class-validator, as `phase-02-auth/TD-06` requires. The 400/422 responses use the `phase-02-auth/TD-07` error format. The new columns ship through migrations, consistent with the inherited `synchronize: false` convention. The earlier findings still hold: the env keys follow `registerAs` + Joi (phase 01) and the Docker service-name rule, and direct browser ↔ storage transfer is compatible with the strict-BFF model in `phase-02-auth-frontend/TD-01`.
-
-### Unresolved Open Questions
-
-_None._ No TD is `pending`. The UI inventory is deferred, so it has no open questions.
-
-### UI Coverage Gaps
-
-_None._ The UI inventory is deferred (`_No screen inventory — UI↔API sync deferred._`), so Check 7 does not apply.
-
-_Check 8 (cross-slice coverage) was skipped: Phase 03 has a single slice (`phase-03-videos`). No custom rules were loaded (`docs/rules/plan-validate/` does not exist)._
+_Check 8 (cross-slice coverage) was skipped because Phase 03 has a single slice (`phase-03-videos`). No custom rules were loaded because `docs/rules/plan-validate/` does not exist._
 
 ## Resolved Issues
+
 
 - **IC-1** — TD-01 Libraries was '—' while the Recommendation pins the BullMQ packages. Filled `**Libraries:** @nestjs/bullmq@^12.0.2, bullmq@^6` and appended a `**Revisions:**` entry (decided letter A unchanged; rationale: Libraries line omitted when the decision was recorded). `resolved_by: phase-03-videos/TD-01`.
 - **AMB-1** — Who may stream/download in Phase 03. Answer: only `status = ready` videos, reachable by anyone with the unique URL (`public_id`), with no authentication and no ownership check; visibility stays in Phase 04. Recorded as the access rule in TD-17's Decision. `resolved_by: phase-03-videos/TD-17`.
