@@ -1,13 +1,17 @@
 ---
 libs:
   "@nestjs/bullmq":
-    version: "^12.0.2"
+    version: "11.0.5"
     context7_id: "/nestjs/bull"
     fetched_at: "2026-12-07T19:11:51-03:00"
   "bullmq":
     version: "^6"
     context7_id: "/taskforcesh/bullmq"
     fetched_at: "2026-12-07T19:11:51-03:00"
+  "ioredis":
+    version: "^5"
+    context7_id: null
+    fetched_at: null
   "@aws-sdk/client-s3":
     version: "^3.1186.0"
     context7_id: "/aws/aws-sdk-js-v3"
@@ -22,7 +26,7 @@ sources_mtime:
 
 # Library References — cache
 
-Distilled from Context7 for the surfaces the decided TDs use. Version notes: the project runs NestJS 11.1.16 (CommonJS). `@nestjs/bullmq@^12.0.2` declares `@nestjs/core ^10 || ^11 || ^12` as peer. The BullMQ excerpts below come from the v6.5.3 docs tree.
+Distilled from Context7 for the surfaces the decided TDs use. Version notes: the project runs NestJS 11.1.16 (CommonJS). `@nestjs/bullmq` was researched at `^12.0.2` (peer `@nestjs/core ^10 || ^11 || ^12`) and is installed at `11.0.5` per the TD-01 revision of 2026-12-08 (see the Revision note under `@nestjs/bullmq`); `ioredis@^5` is installed as the optional peer `bullmq` 6 needs (no Context7 excerpt: only its connection options are used, through `bullmq`). The BullMQ excerpts below come from the v6.5.3 docs tree.
 
 ### @nestjs/bullmq
 
