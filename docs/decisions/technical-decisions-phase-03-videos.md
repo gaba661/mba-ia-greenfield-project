@@ -515,6 +515,9 @@ _Subprojects in scope:_
 
 **Decision:** **A (browser-playable allowlist, validated by ffprobe in the worker)**. User's choice, following the recommendation. Initiate accepts `video/mp4`, `video/quicktime`, `video/webm`. Worker accepts MP4/MOV or WebM, video H.264/VP8/VP9/AV1, audio AAC/MP3/Opus/Vorbis or none; anything else fails with `UNSUPPORTED_FORMAT` (`UnrecoverableError`). Transcoding is a future enhancement.
 
+**Revisions:**
+- 2026-12-07 — The `POST /videos` (initiate) body carries a required `contentType` string next to `sizeBytes`. Missing or not a string → 400 `VALIDATION_ERROR` (class-validator, phase-02-auth/TD-06). Any value other than exactly `video/mp4`, `video/quicktime` or `video/webm` → 422 `UNSUPPORTED_FORMAT`, checked in the service before `CreateMultipartUpload`, and no row is created. The value is not stored: the worker's ffprobe check stays the source of truth, and delivery derives the Content-Type from `container_format`. Rationale: the Decision already says initiate accepts only these three types, but the phase plan sent only `sizeBytes`, so nothing actually ran the initiate check.
+
 ---
 
 ## TD-16: Unique Public Video Identifier (URL Strategy)
