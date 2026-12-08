@@ -17,6 +17,27 @@ services:
       storage-init:
         condition: service_completed_successfully
 
+  # Queue consumers (video processing and the hourly sweep): same image and
+  # code as the API, own entrypoint, no HTTP server and no published ports.
+  video-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    command: npm run start:worker:dev
+    # On a fresh clone node_modules does not exist until `npm install` runs in
+    # nestjs-api, so the first start fails; Docker keeps retrying until it can
+    # boot. A manual `docker compose stop` is respected.
+    restart: unless-stopped
+    volumes:
+      - .:/home/node/app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      storage-init:
+        condition: service_completed_successfully
+
   db:
     image: postgres:17
     ports:

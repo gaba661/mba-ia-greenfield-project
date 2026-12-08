@@ -19,6 +19,20 @@ Then verify each infrastructure service is actually ready to accept connections 
 
 Only start the NestJS dev server (`npm run start:dev`) when the user **explicitly** asks to run the application — never as part of "start the environment".
 
+### Video worker
+
+Video processing and the hourly sweep run **only** in the `video-worker` service — the API only enqueues jobs. Without it, uploaded videos stay in `processing` and abandoned drafts are never expired.
+
+```bash
+docker compose up -d video-worker      # starts it (and its dependencies)
+docker compose logs -f video-worker    # expect: [VideoWorker] Connected to Redis ... consuming "video-processing" ... and "video-maintenance"
+docker compose stop video-worker       # SIGTERM; closes the BullMQ workers (not restarted: `unless-stopped`)
+```
+
+The service has `restart: unless-stopped`: on a fresh clone it keeps restarting until `npm install` has created `node_modules`, then boots and consumes on its own (or immediately with `docker compose restart video-worker`).
+
+On boot it registers the `video-maintenance-sweep` job scheduler (every hour, idempotent) under the `BULLMQ_PREFIX` of `.env`. Tests use their own prefix (`test`, set in `src/test/test-env.ts`), so a running `video-worker` never consumes test jobs.
+
 ## Development Environment
 
 This project runs inside Docker. Always use the container for development:
@@ -29,6 +43,10 @@ docker compose up -d
 
 # Install dependencies (first time only)
 docker compose exec nestjs-api npm install
+# video-worker exits until node_modules exists; it has `restart: unless-stopped`,
+# so it starts consuming on its own after the install (Docker retries with a
+# growing delay, up to ~1 min). To start it right away:
+docker compose restart video-worker
 
 # Run the dev server (watch mode)
 docker compose exec nestjs-api npm run start:dev
@@ -41,6 +59,7 @@ Services:
 - `redis` — Redis 8 for the BullMQ queues, port `6379` (`noeviction`, AOF on)
 - `storage` — SILO (MinIO fork, S3-compatible) object storage, ports `9000` (S3 API) and `9001` (console); root credentials are `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`; buckets are private (presigned URLs only)
 - `storage-init` — one-shot `mcli` job (`docker/storage-init.sh`) that creates `S3_BUCKET` and `S3_TEST_BUCKET` and sets their CORS (`STORAGE_CORS_ALLOWED_ORIGINS`, default `http://localhost:3001`); `nestjs-api` waits for it to finish
+- `video-worker` — the queue consumers: video processing (`video-processing`) and the hourly sweep (`video-maintenance`: expires abandoned drafts, reconciles videos stuck in `processing`). Same image and source volume as `nestjs-api`, own entrypoint (`src/worker.ts`, a Nest application context with **no HTTP server and no published port**), started with `npm run start:worker:dev` (watch mode, compiles to `dist-worker/` so it does not race `start:dev` over `dist/`). Waits for `db`, `redis` and `storage-init`
 
 All verification and teardown commands run on the **host machine**:
 
@@ -59,6 +78,7 @@ docker compose ps -a storage-init
 # Check container logs
 docker compose logs nestjs-api
 docker compose logs db
+docker compose logs video-worker
 
 # Tear down the entire environment
 docker compose down
@@ -72,8 +92,10 @@ docker compose down
 
 ```bash
 npm run start:dev                        # Dev server with hot-reload
-npm run build                            # Compile to dist/
+npm run build                            # Compile to dist/ (dist/main.js = API, dist/worker.js = video worker)
 npm run start:prod                       # Run compiled build
+npm run start:worker                     # Run the compiled video worker (dist/worker.js)
+npm run start:worker:dev                 # Video worker in watch mode (what the video-worker service runs)
 
 npm test                                 # Unit tests
 npm run test:watch                       # Unit tests in watch mode

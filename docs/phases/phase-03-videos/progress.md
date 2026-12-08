@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 12/15 completed
+**SIs:** 13/15 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e validação de env
 - **Status:** completed
@@ -126,16 +126,18 @@
   - The scheduler exposes `schedule()`, called from `onApplicationBootstrap`; the test calls `onApplicationBootstrap` twice and finds one scheduler `video-maintenance-sweep` with `every: 3600000`.
 
 ### SI-03.13 — Entrypoint do worker e serviço Compose `video-worker`
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
-
-### SI-03.14 — Endpoint GET /videos/:publicId (streaming, download e thumbnail)
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
-
-### SI-03.15 — Fluxo ponta a ponta: upload multipart, processamento, URL única e streaming
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 1 passing (`src/worker.module.spec.ts`); full `npm test` 362 passing (45 suites), `npm run test:e2e` 77 passing (7 suites), `tsc --noEmit` clean, `npm run lint` 0 errors (1 pre-existing warning in `auth.service.integration-spec.ts`), `npm run build` emits `dist/main.js` and `dist/worker.js`
+- **Observations:**
+  - **Manual ACs — evidence** (2026-12-08, project `desafio03-streamtube` only; host commands from `nestjs-project/`):
+    - AC1 (running, both queues, no HTTP port): `docker compose up -d video-worker` → `video-worker Up … ports=[]`; merged config has no `ports` for the service (`docker compose config --format json` → `ports: None`). Log: `[VideoWorker] Connected to Redis redis:6379 (prefix "bull"); consuming "video-processing" (concurrency 1) and "video-maintenance"`. The only LISTEN socket in the container (`/proc/net/tcp*`, state `0A`) is `127.0.0.11:44183`, Docker's embedded DNS (`/etc/resolv.conf` → `nameserver 127.0.0.11`).
+    - AC2 (API-completed video reaches `ready` with no manual action): with `video-worker` up and the API started temporarily inside `nestjs-api` from the build (`timeout 300 node dist/main`, then stopped), a scratchpad script drove the flow from the host — `POST /auth/register` (+ `is_confirmed` set via `psql`), `POST /auth/login`, `POST /videos` (3 s H.264/AAC MP4 from `ffmpeg -f lavfi`, 99535 bytes, `partCount: 1`), `POST …/part-urls`, `PUT` to the presigned URL on `localhost:23090` (ETag returned), `POST …/upload/complete` → `202 {"publicId":"w5WTFfWfpqE","status":"processing"}`. Polling the row: `ready` after 2 s, `duration_seconds 3`, `640x360`, `h264`/`aac`, `mov,mp4,m4a,3gp,3g2,mj2`, `thumbnail_key videos/f0460570-…/thumbnail.jpg`. This video stays in the dev database and bucket.
+    - AC3 (scheduler in the `.env` prefix): `.env` has `BULLMQ_PREFIX=bull`; `redis-cli HGETALL bull:video-maintenance:repeat:video-maintenance-sweep` → `name sweep`, `every 3600000`; `ZRANGE bull:video-maintenance:repeat 0 -1` → only `video-maintenance-sweep`. The first sweep runs right at boot (`Sweep repeat:video-maintenance-sweep:…: 0 drafts expired, 0 videos re-enqueued, 0 marked failed`).
+    - AC4 (stop < 10 s): `docker compose stop video-worker` took 0.71 s. The service then shows `Exited (1)`: npm reports `npm error signal SIGTERM` for the dev script, which is how `npm run` exits on SIGTERM. The production entrypoint, checked separately (`node dist/worker` in `nestjs-api`, SIGTERM after the connected log), exited 16 ms after the signal with 143; Nest's shutdown hook re-raises the signal after closing, so 143 is expected. `video-worker` was started again afterwards and is running.
+    - AC5 (build): `npm run build` → `dist/main.js` (API, `nest-cli.json` keeps the default `main` entry) and `dist/worker.js`.
+  - **TypeORM entities in the worker:** with `autoLoadEntities`, the worker first failed with `Entity metadata for Channel#user was not found` (Video → Channel ↔ User; the API gets `User` through `AuthModule` → `UsersModule`). `WorkerModule` now imports `UsersModule`, the owner of `User`, instead of registering the entity elsewhere. Found by the live `video-worker` boot, before the compile test was written; with the fix both the boot and `worker.module.spec.ts` pass.
+  - **Shared root config:** `ConfigModule.forRoot` (same `load`/validation) and `TypeOrmModule.forRootAsync` moved from `AppModule` to `src/config/root-modules.ts` (`rootConfigModule()`, `rootTypeOrmModule()`), used by both `AppModule` and `WorkerModule`; `AppModule` behavior unchanged (full e2e green).
+  - `tsconfig.worker.json` (outDir `dist-worker/`) needs its own `exclude` with `dist-worker`: inheriting `tsconfig.build.json`'s exclude made the watch compiler read its own `.d.ts` output (`TS5055 Cannot write file … because it would overwrite input file`). `/dist-worker` added to `.gitignore`; `tsc --noEmit` stays clean with `dist-worker/` present.
+  - `src/worker.ts` waits for both BullMQ workers' `waitUntilReady()` before logging, so the log line means the Redis connection is up.
+  - `nestjs-project/CLAUDE.md`: `video-worker` service entry, a "Video worker" section (up/logs/stop, processing and sweep run only there, test prefix isolation), `docker compose logs video-worker`, and the `start:worker`/`start:worker:dev` scripts.
+  - **Fresh clone (orchestrator follow-up):** on the first `docker compose up -d` there is no `node_modules` yet (`npm install` runs later inside `nestjs-api`), so `video-worker` exited and stayed down. The service now has `restart: unless-stopped`. Evidence: `docker compose config --format json` → `restart: unless-stopped`, `ports: None`; after recreating the container, `docker inspect` → `policy=unless-stopped`. Failure mode: a throwaway `docker compose run --rm --no-deps -v /home/node/app/node_modules video-worker` (empty anonymous volume over `node_modules`) → `sh: 1: nest: not found`, exit 127; the real `node_modules` was untouched. Restart in action: `docker exec … kill -TERM 1` (process exit, not a manual stop) → `status=running restarts=1`, and `[VideoWorker] Connected to Redis …` logged again about 2 s later. A manual `docker compose stop video-worker` is not restarted (`unless-stopped`). Docker retries with a growing delay (up to about a minute), so after `npm install` the worker starts on its own within that delay, or right away with `docker compose restart video-worker`. Documented in `nestjs-project/README.md` (service row + "First run and the video worker") and `nestjs-project/CLAUDE.md` (install step and the "Video worker" section). `video-worker` left running.

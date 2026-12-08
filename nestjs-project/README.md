@@ -37,6 +37,7 @@ Everything runs in Docker Compose (`docker compose up -d`). Services:
 | `redis` | Redis 8 for the BullMQ video queues (`noeviction`, AOF) | `6379` |
 | `storage` | SILO (MinIO fork), S3-compatible object storage for videos and thumbnails | `9000` (S3 API), `9001` (console) |
 | `storage-init` | One-shot job (`docker/storage-init.sh`): creates `S3_BUCKET` and `S3_TEST_BUCKET` and sets their CORS; idempotent | — |
+| `video-worker` | Queue consumers: video processing and the hourly maintenance sweep (same image and code as the API, `npm run start:worker:dev`, no HTTP server) | — |
 
 Copy `.env.example` to `.env` before the first `up`: Compose reads the `S3_*` keys from it to configure the storage credentials and buckets. `S3_PUBLIC_ENDPOINT` must be the storage address the browser reaches (presigned URLs are signed for that host). `STORAGE_CORS_ALLOWED_ORIGINS` lists the frontend origins allowed to upload parts directly to the bucket.
 
@@ -51,6 +52,24 @@ docker compose ps -a storage-init                   # Exited (0)
 ```
 
 Buckets are private: every direct access to the storage uses a presigned URL issued by the API.
+
+### First run and the video worker
+
+On a fresh clone, run `npm install` inside the container after the first `up`:
+
+```bash
+docker compose up -d
+docker compose exec nestjs-api npm install
+```
+
+Until `node_modules` exists, `video-worker` cannot start and exits; it has `restart: unless-stopped`, so Docker keeps retrying (with a growing delay, up to about a minute) and it starts consuming on its own once the install finishes. To start it right away:
+
+```bash
+docker compose restart video-worker
+docker compose logs -f video-worker   # [VideoWorker] Connected to Redis ... consuming "video-processing" ... and "video-maintenance"
+```
+
+Video processing and the sweep run only in `video-worker`: without it, uploaded videos stay in `processing`.
 
 ## Project setup
 
