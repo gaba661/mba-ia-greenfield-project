@@ -3,7 +3,7 @@ import { getQueueToken } from '@nestjs/bullmq';
 import { ConfigModule, type ConfigType } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { type Job, type Queue, Worker } from 'bullmq';
+import type { Queue } from 'bullmq';
 import { DataSource, Repository } from 'typeorm';
 import { RefreshToken } from '../auth/entities/refresh-token.entity';
 import { VerificationToken } from '../auth/entities/verification-token.entity';
@@ -25,6 +25,7 @@ import {
   cleanAllTables,
   createTestDataSource,
 } from '../test/create-test-data-source';
+import { failJobByStalling } from '../test/stalled-job';
 import { User } from '../users/entities/user.entity';
 import { Video, VideoStatus } from '../videos/entities/video.entity';
 import { generatePublicId } from '../videos/public-id.util';
@@ -33,23 +34,10 @@ import { VideoProcessingProducer } from '../videos/video-processing.producer';
 import { VideoMaintenanceScheduler } from './video-maintenance.scheduler';
 import { VideoMaintenanceService } from './video-maintenance.service';
 import { VideoProcessingModule } from './video-processing.module';
-import { VideoProcessor } from './video.processor';
 
 const ALL_ENTITIES = [User, Channel, RefreshToken, VerificationToken, Video];
 
 jest.setTimeout(30000);
-
-/** Polls `check` until it returns true or the timeout passes. */
-const waitFor = async (
-  check: () => Promise<boolean>,
-  timeoutMs = 10000,
-): Promise<void> => {
-  const deadline = Date.now() + timeoutMs;
-  while (!(await check())) {
-    if (Date.now() > deadline) throw new Error('waitFor timed out');
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-};
 
 describe('VideoMaintenanceService (integration)', () => {
   let module: TestingModule;
@@ -58,7 +46,6 @@ describe('VideoMaintenanceService (integration)', () => {
   let storage: StorageService;
   let service: VideoMaintenanceService;
   let scheduler: VideoMaintenanceScheduler;
-  let videoProcessor: VideoProcessor;
   let producer: VideoProcessingProducer;
   let processingQueue: Queue<ProcessVideoJobData>;
   let maintenanceQueue: Queue;
@@ -115,7 +102,6 @@ describe('VideoMaintenanceService (integration)', () => {
     }).compile();
     service = module.get(VideoMaintenanceService);
     scheduler = module.get(VideoMaintenanceScheduler);
-    videoProcessor = module.get(VideoProcessor);
     producer = module.get(VideoProcessingProducer);
     storage = module.get(StorageService);
     processingQueue = module.get(getQueueToken(VIDEO_PROCESSING_QUEUE));
@@ -233,79 +219,21 @@ describe('VideoMaintenanceService (integration)', () => {
       expect((await rowOf(video)).status).toBe(VideoStatus.PROCESSING);
     });
 
-    it('should mark PROCESSING_FAILED a video whose job BullMQ failed for stalling', async () => {
+    it('should mark PROCESSING_FAILED a video whose job failed while its failed listener never ran', async () => {
+      // Safety net: BullMQ fails the job for stalling, but no VideoProcessor
+      // listener is attached here (as if the worker died before handling the
+      // event), so the video is still in processing.
       const video = await videoIn(VideoStatus.PROCESSING, '20 minutes');
       await producer.enqueue(video.id);
-      const connection = {
-        host: queueSettings.redisHost,
-        port: queueSettings.redisPort,
-      };
-
-      // 1. A worker takes the job and never renews its lock, like a process
-      // that died mid-job. With maxStalledCount 0 the stalled checker puts the
-      // job back in `wait` with a deferred failure (BullMQ 6.7).
-      const deadWorker = new Worker(VIDEO_PROCESSING_QUEUE, null, {
-        connection,
-        prefix: queueSettings.prefix,
-        autorun: false,
-        lockDuration: 1000,
-        stalledInterval: 300,
-        maxStalledCount: 0,
-      });
-      try {
-        const taken = await deadWorker.getNextJob(randomUUID());
-        expect(taken?.id).toBe(video.id);
-        await deadWorker.startStalledCheckTimer();
-        await waitFor(
-          async () =>
-            !!(await processingQueue.getJob(video.id))?.deferredFailure,
-        );
-      } finally {
-        await deadWorker.close(true);
-      }
-
-      // 2. The next worker fails it without running the processor: an
-      // unrecoverable error on the first attempt.
-      let processorRan = false;
-      const nextWorker = new Worker(
-        VIDEO_PROCESSING_QUEUE,
-        () => {
-          processorRan = true;
-          return Promise.resolve();
-        },
-        { connection, prefix: queueSettings.prefix },
-      );
-      let failedJob: Job<ProcessVideoJobData> | undefined;
-      let failure: Error | undefined;
-      try {
-        const failed = new Promise<void>((resolve) =>
-          nextWorker.on('failed', (job, error) => {
-            failedJob = job as Job<ProcessVideoJobData>;
-            failure = error;
-            resolve();
-          }),
-        );
-        await failed;
-      } finally {
-        await nextWorker.close();
-      }
-      expect(processorRan).toBe(false);
+      await failJobByStalling(processingQueue, video.id, queueSettings);
       expect(await processingQueue.getJobState(video.id)).toBe('failed');
-      expect(failure?.name).toBe('UnrecoverableError');
-      expect(failure?.message).toMatch(/stalled/);
-      expect(failedJob!.attemptsMade).toBeLessThan(3);
-
-      // 3. The processor's listener does not cover it: no attempts left to
-      // run, but attemptsMade is below attempts and the error is not
-      // UNSUPPORTED_FORMAT, so the video stays in processing.
-      await videoProcessor.onFailed(failedJob, failure!);
       expect((await rowOf(video)).status).toBe(VideoStatus.PROCESSING);
 
-      // 4. The sweep does.
       await expect(service.reconcileProcessing()).resolves.toEqual({
         requeued: 0,
         failed: 1,
       });
+
       const row = await rowOf(video);
       expect(row.status).toBe(VideoStatus.FAILED);
       expect(row.failure_reason).toBe('PROCESSING_FAILED');

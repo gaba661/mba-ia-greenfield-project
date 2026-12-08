@@ -256,13 +256,41 @@ describe('VideoProcessor', () => {
       expect(videosService.transition).not.toHaveBeenCalled();
     });
 
-    it('should not treat another unrecoverable error as a refused format', async () => {
+    it.each([
+      ['a stalled job BullMQ failed', 'job stalled more than allowable limit'],
+      ['another unrecoverable error', 'something else'],
+    ])(
+      'should mark %s as PROCESSING_FAILED even with attempts left',
+      async (_label, message) => {
+        await processor.onFailed(
+          jobFor({ attemptsMade: 1, attempts: 3 }),
+          new UnrecoverableError(message),
+        );
+
+        expect(videosService.transition).toHaveBeenCalledWith(
+          VIDEO_ID,
+          VideoStatus.PROCESSING,
+          VideoStatus.FAILED,
+          { failure_reason: 'PROCESSING_FAILED' },
+        );
+      },
+    );
+
+    it('should recognize an unrecoverable error by name, as BullMQ rebuilds it', async () => {
+      const rebuilt = new Error('job stalled more than allowable limit');
+      rebuilt.name = 'UnrecoverableError';
+
       await processor.onFailed(
-        jobFor({ attemptsMade: 1, attempts: 3 }),
-        new UnrecoverableError('something else'),
+        jobFor({ attemptsMade: 0, attempts: 3 }),
+        rebuilt,
       );
 
-      expect(videosService.transition).not.toHaveBeenCalled();
+      expect(videosService.transition).toHaveBeenCalledWith(
+        VIDEO_ID,
+        VideoStatus.PROCESSING,
+        VideoStatus.FAILED,
+        { failure_reason: 'PROCESSING_FAILED' },
+      );
     });
 
     it('should ignore an event without a job', async () => {

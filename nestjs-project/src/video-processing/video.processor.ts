@@ -24,8 +24,15 @@ import { VideosService } from '../videos/videos.service';
 
 const THUMBNAIL_CONTENT_TYPE = 'image/jpeg';
 
+/**
+ * BullMQ does not retry these: thrown by the processor, or raised by BullMQ
+ * itself (e.g. "job stalled more than allowable limit").
+ */
+const isUnrecoverable = (error: Error): boolean =>
+  error instanceof UnrecoverableError || error.name === UnrecoverableError.name;
+
 const isUnsupportedFormat = (error: Error): boolean =>
-  error.name === UnrecoverableError.name &&
+  isUnrecoverable(error) &&
   error.message === VIDEO_FAILURE_REASONS.UNSUPPORTED_FORMAT;
 
 /**
@@ -101,9 +108,11 @@ export class VideoProcessor
   }
 
   /**
-   * Marks the video failed when the job will not run again: a refused format
-   * right away, any other error once the attempts are used up. Intermediate
-   * failures are only logged; BullMQ retries them with backoff.
+   * Marks the video failed when the job will not run again: any unrecoverable
+   * error (a refused format, or a job BullMQ failed for stalling) or the last
+   * attempt. The reason is UNSUPPORTED_FORMAT for a refused format and
+   * PROCESSING_FAILED otherwise. Intermediate failures are only logged;
+   * BullMQ retries them with backoff.
    */
   @OnWorkerEvent('failed')
   async onFailed(
@@ -116,7 +125,10 @@ export class VideoProcessor
     let reason: VideoFailureReason;
     if (isUnsupportedFormat(error)) {
       reason = VIDEO_FAILURE_REASONS.UNSUPPORTED_FORMAT;
-    } else if (job.attemptsMade >= (job.opts.attempts ?? 1)) {
+    } else if (
+      isUnrecoverable(error) ||
+      job.attemptsMade >= (job.opts.attempts ?? 1)
+    ) {
       reason = VIDEO_FAILURE_REASONS.PROCESSING_FAILED;
     } else {
       this.logger.warn(

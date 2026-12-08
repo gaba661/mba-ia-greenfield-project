@@ -68,9 +68,9 @@ export class VideoMaintenanceService {
   /**
    * Videos in `processing` older than `VIDEO_RECONCILE_AFTER_MINUTES`: no job
    * in the queue → enqueue again (closes the commit → enqueue gap); job in
-   * `failed` → mark the video failed. That also covers a job BullMQ failed for
-   * stalling (an unrecoverable error on an early attempt), which the
-   * processor's `failed` listener leaves in `processing`.
+   * `failed` → mark the video failed. The processor's `failed` listener
+   * normally does that already; this is the safety net for an event that was
+   * never handled (e.g. the worker died before the listener ran).
    */
   async reconcileProcessing(now: Date = new Date()): Promise<ReconcileResult> {
     const cutoff = new Date(

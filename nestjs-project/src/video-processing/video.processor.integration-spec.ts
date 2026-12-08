@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { HeadObjectCommand, S3Client } from '@aws-sdk/client-s3';
-import { ConfigModule } from '@nestjs/config';
+import { getQueueToken } from '@nestjs/bullmq';
+import { ConfigModule, type ConfigType } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { type Job, UnrecoverableError } from 'bullmq';
+import { type Job, type Queue, UnrecoverableError } from 'bullmq';
 import { DataSource, Repository } from 'typeorm';
 import { RefreshToken } from '../auth/entities/refresh-token.entity';
 import { VerificationToken } from '../auth/entities/verification-token.entity';
@@ -13,7 +14,10 @@ import queueConfig from '../config/queue.config';
 import storageConfig from '../config/storage.config';
 import uploadConfig from '../config/upload.config';
 import videoConfig from '../config/video.config';
-import type { ProcessVideoJobData } from '../queue/queue.constants';
+import {
+  VIDEO_PROCESSING_QUEUE,
+  type ProcessVideoJobData,
+} from '../queue/queue.constants';
 import { QueueModule } from '../queue/queue.module';
 import { INTERNAL_S3_CLIENT } from '../storage/storage.constants';
 import { StorageService } from '../storage/storage.service';
@@ -28,10 +32,12 @@ import {
   removeMediaFixtures,
   type MediaFixtures,
 } from '../test/media-fixtures';
+import { failJobByStalling } from '../test/stalled-job';
 import { User } from '../users/entities/user.entity';
 import { Video, VideoStatus } from '../videos/entities/video.entity';
 import { generatePublicId } from '../videos/public-id.util';
 import { sourceKey } from '../videos/video-object-keys';
+import { VideoProcessingProducer } from '../videos/video-processing.producer';
 import { VideoProcessingModule } from './video-processing.module';
 import { VideoProcessor } from './video.processor';
 
@@ -48,6 +54,9 @@ describe('VideoProcessor (integration)', () => {
   let processor: VideoProcessor;
   let fixtures: MediaFixtures;
   let channel: Channel;
+  let processingQueue: Queue<ProcessVideoJobData>;
+  let queueSettings: ConfigType<typeof queueConfig>;
+  let producer: VideoProcessingProducer;
 
   const jobFor = (
     videoId: string,
@@ -96,10 +105,14 @@ describe('VideoProcessor (integration)', () => {
     s3 = module.get(INTERNAL_S3_CLIENT);
     dataSource = module.get(DataSource);
     videoRepository = dataSource.getRepository(Video);
+    processingQueue = module.get(getQueueToken(VIDEO_PROCESSING_QUEUE));
+    queueSettings = module.get(queueConfig.KEY);
+    producer = module.get(VideoProcessingProducer);
   });
 
   beforeEach(async () => {
     await cleanAllTables(dataSource);
+    await processingQueue.obliterate({ force: true });
     const suffix = randomUUID().slice(0, 8);
     const user = await dataSource.getRepository(User).save({
       email: `processor-${suffix}@example.com`,
@@ -122,6 +135,7 @@ describe('VideoProcessor (integration)', () => {
   });
 
   afterAll(async () => {
+    await processingQueue.obliterate({ force: true });
     await cleanAllTables(dataSource);
     await removeMediaFixtures(fixtures);
     await module?.close();
@@ -198,5 +212,27 @@ describe('VideoProcessor (integration)', () => {
     const row = await videoRepository.findOneByOrFail({ id: video.id });
     expect(row.status).toBe(VideoStatus.FAILED);
     expect(row.failure_reason).toBe('PROCESSING_FAILED');
+  });
+
+  it('should mark PROCESSING_FAILED as soon as BullMQ fails the job for stalling', async () => {
+    const video = await processingVideo(fixtures.mp4);
+    await producer.enqueue(video.id);
+
+    const { job, error, processorRan } = await failJobByStalling(
+      processingQueue,
+      video.id,
+      queueSettings,
+    );
+    expect(processorRan).toBe(false);
+    expect(error.name).toBe('UnrecoverableError');
+    expect(error.message).toBe('job stalled more than allowable limit');
+    expect(job.attemptsMade).toBeLessThan(job.opts.attempts!);
+
+    await processor.onFailed(job, error);
+
+    const row = await videoRepository.findOneByOrFail({ id: video.id });
+    expect(row.status).toBe(VideoStatus.FAILED);
+    expect(row.failure_reason).toBe('PROCESSING_FAILED');
+    expect(row.thumbnail_key).toBeNull();
   });
 });
