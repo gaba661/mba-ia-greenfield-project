@@ -174,7 +174,7 @@ Entregar no `nestjs-project` (com os novos serviços Compose `redis`, `storage`,
 ### SI-03.6 — Endpoint POST /videos (pré-cadastro do rascunho e início do upload)
 
 **Route:** POST /videos
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-upload-initiate.plan.md`
 **Authorization:** Authenticated (guarda global `JwtAuthGuard`, per `phase-02-auth/TD-02`)
 
 **Description:** Ao iniciar o upload, pré-cadastra automaticamente o vídeo como rascunho com título, `public_id` e chave de origem, e abre o multipart na storage, devolvendo o contrato de partes.
@@ -215,7 +215,7 @@ Entregar no `nestjs-project` (com os novos serviços Compose `redis`, `storage`,
 ### SI-03.7 — Endpoints de URLs de parte e retomada do upload
 
 **Route:** POST /videos/:publicId/upload/part-urls; GET /videos/:publicId/upload/parts
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-upload-parts.plan.md`
 **Authorization:** Owner (só em `draft`; não dono recebe `404`)
 
 **Description:** Entrega o upload de até 10GB sem passar bytes pela API: emite lotes de URLs pré-assinadas de parte e lista as partes já recebidas para retomar um upload interrompido.
@@ -253,7 +253,7 @@ Entregar no `nestjs-project` (com os novos serviços Compose `redis`, `storage`,
 ### SI-03.8 — Endpoint POST /videos/:publicId/upload/complete
 
 **Route:** POST /videos/:publicId/upload/complete
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-upload-complete.plan.md`
 **Authorization:** Owner (só em `draft`; não dono recebe `404`)
 
 **Description:** Conclui o upload, confirma na storage que o tamanho real é o declarado e dispara o processamento automático do vídeo após o upload.
@@ -289,7 +289,7 @@ Entregar no `nestjs-project` (com os novos serviços Compose `redis`, `storage`,
 ### SI-03.9 — Endpoint DELETE /videos/:publicId/upload (abort explícito)
 
 **Route:** DELETE /videos/:publicId/upload
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-upload-abort.plan.md`
 **Authorization:** Owner (só em `draft`; não dono recebe `404`)
 
 **Description:** Permite ao dono abortar explicitamente um upload em andamento: o multipart é descartado na storage e o rascunho passa a `failed`, mantendo a trilha auditável.
@@ -450,7 +450,7 @@ Entregar no `nestjs-project` (com os novos serviços Compose `redis`, `storage`,
 ### SI-03.14 — Endpoint GET /videos/:publicId (streaming, download e thumbnail)
 
 **Route:** GET /videos/:publicId
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-playback.plan.md`
 **Authorization:** Anonymous (`@Public()`; só vídeos `ready`, per `phase-03-videos/TD-17`)
 
 **Description:** Expõe a URL única do vídeo: devolve título, metadados e URLs pré-assinadas com o Content-Type certo para reprodução via streaming sem download completo, para o download do arquivo pelo usuário e para a thumbnail.
