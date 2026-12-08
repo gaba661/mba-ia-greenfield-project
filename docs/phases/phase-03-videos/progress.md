@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 13/15 completed
+**SIs:** 14/15 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e validação de env
 - **Status:** completed
@@ -141,3 +141,19 @@
   - `src/worker.ts` waits for both BullMQ workers' `waitUntilReady()` before logging, so the log line means the Redis connection is up.
   - `nestjs-project/CLAUDE.md`: `video-worker` service entry, a "Video worker" section (up/logs/stop, processing and sweep run only there, test prefix isolation), `docker compose logs video-worker`, and the `start:worker`/`start:worker:dev` scripts.
   - **Fresh clone (orchestrator follow-up):** on the first `docker compose up -d` there is no `node_modules` yet (`npm install` runs later inside `nestjs-api`), so `video-worker` exited and stayed down. The service now has `restart: unless-stopped`. Evidence: `docker compose config --format json` → `restart: unless-stopped`, `ports: None`; after recreating the container, `docker inspect` → `policy=unless-stopped`. Failure mode: a throwaway `docker compose run --rm --no-deps -v /home/node/app/node_modules video-worker` (empty anonymous volume over `node_modules`) → `sh: 1: nest: not found`, exit 127; the real `node_modules` was untouched. Restart in action: `docker exec … kill -TERM 1` (process exit, not a manual stop) → `status=running restarts=1`, and `[VideoWorker] Connected to Redis …` logged again about 2 s later. A manual `docker compose stop video-worker` is not restarted (`unless-stopped`). Docker retries with a growing delay (up to about a minute), so after `npm install` the worker starts on its own within that delay, or right away with `docker compose restart video-worker`. Documented in `nestjs-project/README.md` (service row + "First run and the video worker") and `nestjs-project/CLAUDE.md` (install step and the "Video worker" section). `video-worker` left running.
+
+### SI-03.14 — Endpoint GET /videos/:publicId (streaming, download e thumbnail)
+- **Status:** completed
+- **Tests:** 34 passing — `video-content-type.spec.ts`, `video-delivery.service.spec.ts`, `video-delivery.service.integration-spec.ts` (29) and `test/videos-playback.e2e-spec.ts` (5, spec-derived); full `npm test` 391 passing (48 suites), `npm run test:e2e` 82 passing (8 suites), `tsc --noEmit` clean, `npm run lint` 0 errors (1 pre-existing warning in `auth.service.integration-spec.ts`)
+- **Observations:**
+  - **Throttling on the public route:** the inherited global `ThrottlerGuard` (`AuthModule`, `ttl 60000`, `limit 10`, phase-02) also applies to `GET /videos/:publicId`, so one IP gets `429` after 10 playback lookups per minute. The first e2e run failed on exactly that (fix attempt 1/3); the spec now clears `ThrottlerStorage` in `beforeEach`, like the other e2e specs. Whether the public playback route should keep the auth-sized limit (a page listing many videos in Phases 04/05 would hit it) is a follow-up decision, not changed here.
+  - **Full-suite regression (caught by the orchestrator after the SI was reported done):** the SI first ran only its own test files. Registering `VideoDeliveryService` in `VideosModule` made it inject `videoConfig.KEY`, and three suites that compile `VideosModule` with their own global `ConfigModule` did not load `videoConfig`: `npm test` had 20 failures in 3 suites (`videos.module.spec.ts`, `videos.service.integration-spec.ts`, `video-upload.service.integration-spec.ts`) with `Nest can't resolve dependencies of the VideoDeliveryService (VideosService, StorageService, ?)`. Fixed in the test setup only (added `videoConfig` to `load`, assertions unchanged). From here on, each SI ends with full `npm test`, `npm run test:e2e`, `tsc --noEmit` and `npm run lint`, with the counts reported.
+  - `contentTypeFor` uses a `Map` instead of an object literal so keys like `toString` are not found on the prototype; `null` (`container_format` not set) also throws. A `ready` row without `thumbnail_key` throws a plain `Error` (a bug, like an unmapped container), before any URL is signed.
+  - Thumbnail URLs are signed with no `ResponseContentType`: the object is stored with `image/jpeg` by the worker (`putObject`), which the storage returns as is.
+  - The integration and e2e specs store a placeholder body as the thumbnail (`image/jpeg` content type) instead of rendering a real JPEG; the rendering is covered by `thumbnail-renderer.integration-spec.ts`.
+  - `nestjs-project/openapi.json` (committed) still has none of the `/videos` routes (SI-03.6–03.14); regenerating it with `npm run openapi:export` and syncing to `next-frontend` is outside this SI.
+
+### SI-03.15 — Fluxo ponta a ponta: upload multipart, processamento, URL única e streaming
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none

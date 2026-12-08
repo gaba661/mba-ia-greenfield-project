@@ -5,6 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import queueConfig from '../config/queue.config';
 import storageConfig from '../config/storage.config';
 import uploadConfig from '../config/upload.config';
+import videoConfig from '../config/video.config';
 import { QueueModule } from '../queue/queue.module';
 import { DataSource, Repository } from 'typeorm';
 import { RefreshToken } from '../auth/entities/refresh-token.entity';
@@ -52,7 +53,7 @@ describe('VideosService (integration)', () => {
       imports: [
         ConfigModule.forRoot({
           isGlobal: true,
-          load: [queueConfig, storageConfig, uploadConfig],
+          load: [queueConfig, storageConfig, uploadConfig, videoConfig],
         }),
         QueueModule,
         TypeOrmModule.forRoot(createTestDataSource(ALL_ENTITIES).options),

@@ -11,6 +11,7 @@ import { Channel } from '../channels/entities/channel.entity';
 import queueConfig from '../config/queue.config';
 import storageConfig from '../config/storage.config';
 import uploadConfig from '../config/upload.config';
+import videoConfig from '../config/video.config';
 import {
   VIDEO_JOBS,
   VIDEO_PROCESSING_QUEUE,
@@ -60,7 +61,7 @@ describe('VideoUploadService (integration)', () => {
       imports: [
         ConfigModule.forRoot({
           isGlobal: true,
-          load: [queueConfig, storageConfig, uploadConfig],
+          load: [queueConfig, storageConfig, uploadConfig, videoConfig],
         }),
         QueueModule,
         TypeOrmModule.forRoot(createTestDataSource(ALL_ENTITIES).options),

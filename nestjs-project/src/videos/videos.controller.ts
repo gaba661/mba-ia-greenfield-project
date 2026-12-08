@@ -18,6 +18,7 @@ import {
 } from '@nestjs/swagger';
 import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { Public } from '../auth/decorators/public.decorator';
 import { ApiErrorEnvelope } from '../common/openapi/api-error-envelope.dto';
 import { CompleteUploadResponseDto } from './dto/complete-upload-response.dto';
 import { CompleteUploadDto } from './dto/complete-upload.dto';
@@ -26,13 +27,18 @@ import { InitiateUploadDto } from './dto/initiate-upload.dto';
 import { PartUrlsResponseDto } from './dto/part-urls-response.dto';
 import { RequestPartUrlsDto } from './dto/request-part-urls.dto';
 import { UploadedPartsResponseDto } from './dto/uploaded-parts-response.dto';
+import { VideoPlaybackResponseDto } from './dto/video-playback-response.dto';
 import { ParsePublicIdPipe } from './pipes/parse-public-id.pipe';
+import { VideoDeliveryService } from './video-delivery.service';
 import { VideoUploadService } from './video-upload.service';
 
 @ApiTags('videos')
 @Controller('videos')
 export class VideosController {
-  constructor(private readonly videoUploadService: VideoUploadService) {}
+  constructor(
+    private readonly videoUploadService: VideoUploadService,
+    private readonly videoDeliveryService: VideoDeliveryService,
+  ) {}
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
@@ -253,5 +259,34 @@ export class VideosController {
     @Param('publicId', ParsePublicIdPipe) publicId: string,
   ): Promise<void> {
     await this.videoUploadService.abort(user.sub, publicId);
+  }
+
+  @Get(':publicId')
+  @Public()
+  @ApiParam({
+    name: 'publicId',
+    description: '11-character public id of the video',
+    example: 'dQw4w9WgXcQ',
+  })
+  @ApiOperation({
+    summary: 'Get a video for playback',
+    description:
+      'Public unique URL of a ready video: title, metadata and presigned URLs to stream it (Range requests), download it and show its thumbnail. The three URLs expire at urlsExpireAt; call again to get fresh ones.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Ready video with playback URLs',
+    type: VideoPlaybackResponseDto,
+  })
+  @ApiResponse({
+    status: 404,
+    description:
+      'VIDEO_NOT_FOUND (unknown or malformed id, or the video is not ready)',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  async getPlayable(
+    @Param('publicId', ParsePublicIdPipe) publicId: string,
+  ): Promise<VideoPlaybackResponseDto> {
+    return this.videoDeliveryService.getPlayable(publicId);
   }
 }
