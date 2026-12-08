@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
-**Status:** completed
-**SIs:** 15/15 completed
+**Status:** in_progress
+**SIs:** 15/16 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e validação de env
 - **Status:** completed
@@ -167,6 +167,11 @@
   - **Pending for Phases 04/05:** `GET /videos/:publicId` is under the inherited global throttle of 10 req/min per IP (`AuthModule`). A page that lists or plays many videos will get `429`s. Decide on a playback-specific limit or `@SkipThrottle` there (see SI-03.14).
   - The unit-runner `src/openapi-export.integration-spec.ts` still runs `exportSpec` through ts-jest without the plugin (the `jest` config in `package.json` has no `astTransformers`). Its assertions do not depend on DTO schemas, so it passes. Note it for whoever extends that spec.
   - Historical docs of `task-openapi-docs-nestjs` (`library-refs.md`) still show the old ts-node script; they were left as they are.
+
+### SI-03.16 — Fixar `@nestjs/bullmq@11.0.5` e instalar `ioredis@^5` (amendment of SI-03.1)
+- **Status:** pending
+- **Tests:** —
+- **Observations:** Appended by /plan-build append-mode on 2026-12-08; tracks delta from phase-03-videos/TD-01 Revision 2026-12-08. The code change already shipped as the SI-03.5 deviation (`package.json` has `@nestjs/bullmq` 11.0.5 and `ioredis` ^5.11.1); this SI only checks it against the revised TD.
 
 ## Final verification (2026-12-08)
 

@@ -3,9 +3,9 @@ kind: phase
 name: phase-03-videos
 test_specs_aware: true
 sources_mtime:
-  docs/phases/phase-03-videos/context.md: "2026-12-07T22:29:52-03:00"
-  docs/phases/phase-03-videos/library-refs.md: "2026-12-07T22:29:52-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T22:29:13-03:00"
+  docs/phases/phase-03-videos/context.md: "2026-12-08T09:01:10-03:00"
+  docs/phases/phase-03-videos/library-refs.md: "2026-12-08T09:04:03-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-08T08:03:17-03:00"
   docs/decisions/technical-decisions-openapi-docs-nestjs.md: "2026-12-07T18:37:38-03:00"
 ---
 
@@ -513,6 +513,30 @@ _Atualizar a estratégia de object storage no Skill `testing-guide-nestjs-projec
 - Um upload interrompido após a primeira parte e retomado com `GET …/upload/parts` termina em `ready` sem reenviar a parte já recebida.
 - Um arquivo fora da allowlist, declarado como `video/mp4` no initiate, chega a `failed` com `failure_reason = 'UNSUPPORTED_FORMAT'`, e o `GET /videos/:publicId` dele retorna `404`.
 - `nestjs-project/openapi.json` commitado contém as operações `POST /videos`, `POST /videos/{publicId}/upload/part-urls`, `GET /videos/{publicId}/upload/parts`, `POST /videos/{publicId}/upload/complete`, `DELETE /videos/{publicId}/upload` e `GET /videos/{publicId}`, e o schema do corpo de `POST /videos` lista `title`, `sizeBytes` e `contentType` como obrigatórios.
+
+---
+
+### SI-03.16 (amendment of SI-03.1) — Fixar `@nestjs/bullmq@11.0.5` e instalar `ioredis@^5`
+
+**Description:** Ajusta as dependências de fila que o SI-03.1 instalou à revisão de 2026-12-08 da `phase-03-videos/TD-01`. A linha 12.x de `@nestjs/bullmq` e `@nestjs/bull-shared` é ESM puro e quebra o Jest em CommonJS do projeto; 11.0.5 é a última linha CommonJS. `ioredis` é peer opcional do `bullmq` 6 e, sem ele, nenhuma fila conecta. A opção A (BullMQ + Redis) não muda.
+
+**Technical actions:**
+
+1. Em `nestjs-project/package.json`, fixar `@nestjs/bullmq` na versão exata `11.0.5` (sem `^`), manter `bullmq@^6` e declarar `ioredis@^5` como dependência direta (per `phase-03-videos/TD-01`; ver `library-refs.md` → `@nestjs/bullmq`). Instalar dentro do container `nestjs-api` para que o `package-lock.json` acompanhe.
+2. Conferir que nenhuma configuração do Jest foi alterada para contornar ESM (sem `transformIgnorePatterns` nem `allowJs` acrescentados por causa da fila).
+
+**Tests:**
+
+| Artifact | Layer | Test file |
+|----------|-------|-----------|
+| Dependências de fila | Sem teste novo: as suítes que já sobem o `QueueModule` e o `VideoProcessor` (SI-03.5, SI-03.11, SI-03.15) cobrem o carregamento em CommonJS e a conexão com o Redis | — |
+
+**Dependencies:** SI-03.1 — instalação original das dependências
+
+**Acceptance criteria:**
+
+- `nestjs-project/package.json` declara `"@nestjs/bullmq": "11.0.5"` (versão exata), `bullmq` em `^6` e `ioredis` em `^5`, e `npm ls @nestjs/bullmq ioredis` dentro do container resolve `11.0.5` e uma versão 5.x sem erros de peer.
+- `npm test` e `npm run test:e2e` passam sem `Unexpected token 'export'` vindo de `@nestjs/bullmq` ou `@nestjs/bull-shared`.
 
 ---
 
