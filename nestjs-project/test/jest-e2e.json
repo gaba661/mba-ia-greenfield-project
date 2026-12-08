@@ -5,7 +5,23 @@
   "maxWorkers": 1,
   "testRegex": ".e2e-spec.ts$",
   "transform": {
-    "^.+\\.(t|j)s$": "ts-jest"
+    "^.+\\.(t|j)s$": [
+      "ts-jest",
+      {
+        "astTransformers": {
+          "before": [
+            {
+              "path": "<rootDir>/swagger-plugin.transformer.js",
+              "options": {
+                "classValidatorShim": true,
+                "introspectComments": true,
+                "dtoFileNameSuffix": [".dto.ts", ".entity.ts"]
+              }
+            }
+          ]
+        }
+      }
+    ]
   },
   "setupFiles": ["dotenv/config", "<rootDir>/../src/test/test-env.ts"]
 }

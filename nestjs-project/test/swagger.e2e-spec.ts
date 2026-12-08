@@ -8,6 +8,36 @@ import { DomainExceptionFilter } from '../src/common/filters/domain-exception.fi
 import { ValidationExceptionFilter } from '../src/common/filters/validation-exception.filter';
 import { buildSwaggerConfig } from '../src/swagger/swagger-document';
 
+interface OpenApiOperation {
+  responses: Record<string, { content?: Record<string, { schema?: unknown }> }>;
+  requestBody?: { content: Record<string, { schema: { $ref?: string } }> };
+}
+
+interface OpenApiDocument {
+  paths: Record<string, Record<string, OpenApiOperation>>;
+  components: { schemas: Record<string, { required?: string[] }> };
+}
+
+const ERROR_ENVELOPE_REF = '#/components/schemas/ApiErrorEnvelope';
+
+/** Error responses each `/videos` operation documents, by method and path. */
+const VIDEO_OPERATIONS: [string, string, string[]][] = [
+  ['post', '/videos', ['400', '401', '422']],
+  [
+    'post',
+    '/videos/{publicId}/upload/part-urls',
+    ['400', '401', '404', '409', '422'],
+  ],
+  ['get', '/videos/{publicId}/upload/parts', ['401', '404', '409']],
+  [
+    'post',
+    '/videos/{publicId}/upload/complete',
+    ['400', '401', '404', '409', '422'],
+  ],
+  ['delete', '/videos/{publicId}/upload', ['401', '404', '409']],
+  ['get', '/videos/{publicId}', ['404']],
+];
+
 async function createApp(withSwagger: boolean): Promise<INestApplication<App>> {
   const moduleFixture = await Test.createTestingModule({
     imports: [AppModule],
@@ -77,6 +107,41 @@ describe('Swagger endpoints (e2e)', () => {
       ).toMatchObject({
         'access-token': { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
       });
+    });
+
+    it.each(VIDEO_OPERATIONS)(
+      'documents %s %s with its error responses as ApiErrorEnvelope',
+      async (method, path, errorStatuses) => {
+        const res = await request(app.getHttpServer())
+          .get('/api/docs-json')
+          .expect(200);
+        const doc = res.body as OpenApiDocument;
+
+        const operation = doc.paths[path]?.[method];
+
+        expect(operation).toBeDefined();
+        for (const status of errorStatuses) {
+          expect(
+            operation.responses[status]?.content?.['application/json']?.schema,
+          ).toEqual({ $ref: ERROR_ENVELOPE_REF });
+        }
+      },
+    );
+
+    it('documents the POST /videos body with title, sizeBytes and contentType required', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/docs-json')
+        .expect(200);
+      const doc = res.body as OpenApiDocument;
+
+      const ref =
+        doc.paths['/videos'].post.requestBody?.content['application/json']
+          .schema.$ref;
+
+      expect(ref).toBe('#/components/schemas/InitiateUploadDto');
+      expect(doc.components.schemas.InitiateUploadDto.required).toEqual(
+        expect.arrayContaining(['title', 'sizeBytes', 'contentType']),
+      );
     });
 
     it('GET /api/docs-yaml returns 200 with YAML content', async () => {

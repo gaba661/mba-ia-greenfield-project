@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 14/15 completed
+**SIs:** 15/15 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e validação de env
 - **Status:** completed
@@ -154,6 +154,16 @@
   - `nestjs-project/openapi.json` (committed) still has none of the `/videos` routes (SI-03.6–03.14); regenerating it with `npm run openapi:export` and syncing to `next-frontend` is outside this SI.
 
 ### SI-03.15 — Fluxo ponta a ponta: upload multipart, processamento, URL única e streaming
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 10 new passing — `test/videos-flow.e2e-spec.ts` (3) and `test/swagger.e2e-spec.ts` (+7: one per `/videos` operation and its error responses, one for the required `POST /videos` body fields; 13 in the file); full `npm test` 391 passing (48 suites), `npm run test:e2e` 92 passing (9 suites), `tsc --noEmit` clean, `npm run lint` 0 errors (1 pre-existing warning in `auth.service.integration-spec.ts`), `npm run build` emits `dist/main.js`, `dist/worker.js` and `dist/openapi-export.js`
+- **Observations:**
+  - **Flow spec:** the API (`AppModule`, global `ValidationPipe` and filters of `main.ts`) and the worker (`NestFactory.createApplicationContext(WorkerModule)`, as `src/worker.ts` boots it) run in the same Jest process on the `test` BullMQ prefix. Before the worker starts, the `video-processing` queue is obliterated (other suites leave jobs there); `afterAll` obliterates both queues, including the sweep scheduler the worker registers on boot. Results: a 4-part MP4 (5 MiB parts) reaches `ready`, then Range `206` with 1024 bytes, a full-size download and a JPEG thumbnail; an upload stopped after part 1 resumes through `GET …/upload/parts` and PUTs only parts 2–4; an AVI declared as `video/mp4` ends `failed`/`UNSUPPORTED_FORMAT` with `404` on the GET. The `[VideoProcessor] … failed (UNSUPPORTED_FORMAT)` ERROR line in the output is expected.
+  - `createMultiPartMp4` (added to `src/test/media-fixtures.ts`, separate from `createMediaFixtures` so other suites do not pay for it): 4 s 1280x720 H.264/AAC with per-frame noise at a fixed 30 Mbit/s, about 15 MiB, generated in under a second.
+  - `test/support/multipart-upload-client.ts` throws with the status and body when an API call or a part PUT fails, so a flow failure names the step.
+  - **`openapi:export` (Gabriel's decision, option 1):** the script was `ts-node … src/openapi-export.ts`, and ts-node does not apply the `@nestjs/swagger` CLI plugin, so every request DTO schema came out empty. It is now `nest build && node dist/openapi-export.js`. `nestjs-project/openapi.json` was regenerated: the six `/videos` operations, the video DTOs, and `GET /auth/confirm-email` now documents its `token` query param.
+  - **Pre-existing phase-02 bug fixed as a side effect:** at HEAD, the committed `openapi.json` had empty schemas (`{"properties": {}}`) for every request DTO of phase 02 (`RegisterDto`, `LoginDto`, `RefreshTokenDto`, `ForgotPasswordDto`, `ResetPasswordDto`, `ResendConfirmationDto`). They now list their properties, validation limits and `required`.
+  - **E2E swagger plugin:** `test/jest-e2e.json` passes `astTransformers.before` in the ts-jest `transform` options (ts-jest 29.4.6 format; `globals.ts-jest` is the legacy form the Nest docs list for Jest < 29). The transformer is `test/swagger-plugin.transformer.js` (`name`/`version`/`factory`, per the Nest docs "Integration with ts-jest (e2e tests)"). Its options match `nest-cli.json` (`classValidatorShim`, `introspectComments`, `dtoFileNameSuffix`). Checked that it matters: with a temporary config without the transformer (`--no-cache`), the required-fields test fails and the other 12 pass.
+  - **`next-frontend/openapi.json` is now out of date:** it was left untouched as decided. It stays behind `nestjs-project/openapi.json` (no `/videos` operations, empty auth request schemas) until `scripts/sync-openapi.sh` runs.
+  - **Pending for Phases 04/05:** `GET /videos/:publicId` is under the inherited global throttle of 10 req/min per IP (`AuthModule`). A page that lists or plays many videos will get `429`s. Decide on a playback-specific limit or `@SkipThrottle` there (see SI-03.14).
+  - The unit-runner `src/openapi-export.integration-spec.ts` still runs `exportSpec` through ts-jest without the plugin (the `jest` config in `package.json` has no `astTransformers`). Its assertions do not depend on DTO schemas, so it passes. Note it for whoever extends that spec.
+  - Historical docs of `task-openapi-docs-nestjs` (`library-refs.md`) still show the old ts-node script; they were left as they are.

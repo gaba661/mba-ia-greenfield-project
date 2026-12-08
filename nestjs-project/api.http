@@ -118,3 +118,72 @@ Content-Type: {{contentType}}
   "token": "{{resetToken}}",
   "new_password": "new-password123"
 }
+
+
+###
+# ─────────────────────────────────────────────
+# VÍDEOS — UPLOAD MULTIPART E REPRODUÇÃO
+# ─────────────────────────────────────────────
+# Fluxo: 10 (initiate) → 11 (URLs das partes) → PUT de cada fatia de
+# partSizeBytes do arquivo direto na URL da storage (fora da API; guarde o
+# header ETag de cada PUT) → 13 (complete) → o video-worker processa →
+# 14 (URL única). 12 lista as partes já recebidas para retomar um upload
+# interrompido; 15 aborta o rascunho.
+# Use o login (4) antes: as rotas de upload exigem token; a 14 é pública.
+
+# publicId capturado do initiate (10)
+@publicId = {{initiateVideo.response.body.$.publicId}}
+# ETags devolvidos pelos PUTs das partes — preencher manualmente. O header
+# ETag vem entre aspas; como vai dentro de uma string JSON, escape-as:
+# ETag: "9b2cf535f27731c974343645a3985328" → \"9b2cf535f27731c974343645a3985328\"
+@etagPart1 = <ETag do PUT da parte 1, com as aspas escapadas>
+
+### 10. Iniciar upload — cria o rascunho e devolve partSizeBytes e partCount
+# sizeBytes = tamanho exato do arquivo; contentType: video/mp4, video/quicktime ou video/webm
+# @name initiateVideo
+POST {{baseUrl}}/videos
+Authorization: Bearer {{accessToken}}
+Content-Type: {{contentType}}
+
+{
+  "title": "Meu vídeo",
+  "sizeBytes": 1048576,
+  "contentType": "video/mp4"
+}
+
+
+### 11. URLs pré-assinadas de PUT para um lote de partes (até 100 por chamada)
+POST {{baseUrl}}/videos/{{publicId}}/upload/part-urls
+Authorization: Bearer {{accessToken}}
+Content-Type: {{contentType}}
+
+{
+  "partNumbers": [1]
+}
+
+
+### 12. Partes já recebidas pela storage (retomada de upload)
+GET {{baseUrl}}/videos/{{publicId}}/upload/parts
+Authorization: Bearer {{accessToken}}
+
+
+### 13. Concluir upload — todas as partes 1..partCount com seus ETags; responde 202 e enfileira o processamento
+POST {{baseUrl}}/videos/{{publicId}}/upload/complete
+Authorization: Bearer {{accessToken}}
+Content-Type: {{contentType}}
+
+{
+  "parts": [
+    { "partNumber": 1, "etag": "{{etagPart1}}" }
+  ]
+}
+
+
+### 14. URL única do vídeo (pública) — metadados e URLs de streaming, download e thumbnail
+# Só responde 200 quando o vídeo está ready; draft, processing e failed → 404
+GET {{baseUrl}}/videos/{{publicId}}
+
+
+### 15. Abortar o upload — o rascunho vira failed (UPLOAD_ABORTED)
+DELETE {{baseUrl}}/videos/{{publicId}}/upload
+Authorization: Bearer {{accessToken}}

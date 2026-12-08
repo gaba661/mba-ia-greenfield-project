@@ -112,6 +112,34 @@ export const createMediaFixtures = async (): Promise<MediaFixtures> => {
   return fixtures;
 };
 
+/**
+ * Writes a multi-MiB MP4 (H.264/AAC, 4 s, 1280x720, about 15 MiB) to `path`.
+ * Per-frame noise and a fixed 30 Mbit/s bitrate keep the encoder from
+ * compressing it down, so it spans several 5 MiB upload parts. Separate from
+ * `createMediaFixtures` so suites that only need small files do not pay for it.
+ */
+export const createMultiPartMp4 = async (path: string): Promise<void> => {
+  await ffmpeg([
+    '-f',
+    'lavfi',
+    '-i',
+    'testsrc=size=1280x720:rate=25:duration=4,noise=alls=60:allf=t',
+    ...audioInput(4),
+    ...H264,
+    '-b:v',
+    '30M',
+    '-minrate',
+    '30M',
+    '-maxrate',
+    '30M',
+    '-bufsize',
+    '30M',
+    '-c:a',
+    'aac',
+    path,
+  ]);
+};
+
 export const removeMediaFixtures = async (
   fixtures: MediaFixtures | undefined,
 ): Promise<void> => {
