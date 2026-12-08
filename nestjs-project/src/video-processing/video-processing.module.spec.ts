@@ -13,12 +13,15 @@ import { createTestDataSource } from '../test/create-test-data-source';
 import { User } from '../users/entities/user.entity';
 import { Video } from '../videos/entities/video.entity';
 import { VideoProcessingModule } from './video-processing.module';
+import { VideoMaintenanceProcessor } from './video-maintenance.processor';
+import { VideoMaintenanceScheduler } from './video-maintenance.scheduler';
+import { VideoMaintenanceService } from './video-maintenance.service';
 import { VideoProcessor } from './video.processor';
 
 const ALL_ENTITIES = [User, Channel, RefreshToken, VerificationToken, Video];
 
 describe('VideoProcessingModule', () => {
-  it('should compile with the videos, storage and media providers the processor needs', async () => {
+  it('should compile the processors, the sweep service and its scheduler with their queues', async () => {
     const module = await Test.createTestingModule({
       imports: [
         ConfigModule.forRoot({
@@ -32,6 +35,15 @@ describe('VideoProcessingModule', () => {
     }).compile();
 
     expect(module.get(VideoProcessor)).toBeInstanceOf(VideoProcessor);
+    expect(module.get(VideoMaintenanceService)).toBeInstanceOf(
+      VideoMaintenanceService,
+    );
+    expect(module.get(VideoMaintenanceProcessor)).toBeInstanceOf(
+      VideoMaintenanceProcessor,
+    );
+    expect(module.get(VideoMaintenanceScheduler)).toBeInstanceOf(
+      VideoMaintenanceScheduler,
+    );
     await module.close();
   }, 30000);
 });

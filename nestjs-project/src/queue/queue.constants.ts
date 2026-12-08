@@ -24,3 +24,9 @@ export const PROCESS_JOB_OPTIONS = {
   // Failed jobs stay 7 days for diagnosis.
   removeOnFail: { age: 604800 },
 } as const satisfies JobsOptions;
+
+/** Id of the job scheduler that adds the hourly `sweep` job. */
+export const VIDEO_MAINTENANCE_SCHEDULER_ID =
+  'video-maintenance-sweep' as const;
+
+export const VIDEO_MAINTENANCE_SWEEP_EVERY_MS = 3600000;

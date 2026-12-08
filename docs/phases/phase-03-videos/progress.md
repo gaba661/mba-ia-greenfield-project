@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 11/15 completed
+**SIs:** 12/15 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e validação de env
 - **Status:** completed
@@ -105,7 +105,7 @@
 - **Status:** completed
 - **Tests:** 22 passing — `video.processor.spec.ts`, `video.processor.integration-spec.ts`, `video-processing.module.spec.ts`; full `npm test` 336 passing (42 suites), `npm run test:e2e` 77 passing (7 suites), `tsc --noEmit` clean, eslint clean on the changed files; no object left under `videos/` in the test bucket
 - **Observations:**
-  - **Stalled jobs (plan vs BullMQ 6.7.13):** the plan says the `failed` listener also covers a job stalled above `maxStalledCount`. In BullMQ 6.7.13 that job is failed by the `moveStalledJobsToWait` Lua script, and the Worker only emits `stalled` (no Worker `failed` event), so `onFailed` never sees it. The video stays `processing` until the SI-03.12 reconciliation finds the job in `failed` and marks `PROCESSING_FAILED`. No `stalled` listener was added (not in the plan).
+  - **Stalled jobs (plan vs BullMQ 6.7.13) — corrected during SI-03.12:** the first version of this note said the Worker emits no `failed` event for a job stalled above `maxStalledCount`; that was wrong. In 6.7.13 `moveStalledJobsToWait` stores a deferred failure (`defa`) and moves the job back to `wait`; the next worker that takes it fails it with `UnrecoverableError('job stalled more than allowable limit')` without running the processor, and that does emit `failed`. `onFailed` then sees an error that is not `UNSUPPORTED_FORMAT` with `attemptsMade` (1) below `attempts` (3), logs "will retry" and leaves the video in `processing`, although the job will not run again. The SI-03.12 reconciliation marks it `PROCESSING_FAILED` (covered by a test there). Possible follow-up, not done: treat any `UnrecoverableError` in `onFailed` as final (`PROCESSING_FAILED`).
   - `onFailed` recognizes the refused format by `name === 'UnrecoverableError'` and `message === 'UNSUPPORTED_FORMAT'`; any other unrecoverable error falls back to the attempts check. A transition error inside the listener is caught and logged, so it never becomes an unhandled rejection.
   - `process` also returns without error when the video row no longer exists. The final `processing → ready` update is conditional; if it does not apply (the video left `processing` meanwhile) the result is ignored and the thumbnail object stays.
   - `MediaNoVideoStreamError` from `MediaProbe` (SI-03.10) is mapped to `UnrecoverableError('UNSUPPORTED_FORMAT')`; a `MediaProcessError` (unreadable file, 404 source, network) is retried and ends as `PROCESSING_FAILED`, which is what the integration test with a missing source object shows.
@@ -113,9 +113,15 @@
   - The integration spec prints two expected Nest `Logger` ERROR lines (the refused format and the missing source cases).
 
 ### SI-03.12 — Varredura horária: rascunhos abandonados e reconciliação de processamento
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 23 passing — `video-maintenance.service.spec.ts`, `video-maintenance.service.integration-spec.ts`, `video-processing.module.spec.ts` (extended), 3 consecutive green runs; full `npm test` 358 passing (44 suites), `npm run test:e2e` 77 passing (7 suites), `tsc --noEmit` clean, eslint clean on the changed files
+- **Observations:**
+  - **Stalled job (requested by the orchestrator):** the integration spec reproduces a real stall with BullMQ workers — one worker takes the job and never renews its lock (`lockDuration` 1 s, `maxStalledCount` 0, manual `startStalledCheckTimer`), a second worker then fails it from the deferred failure without running the processor. The test checks the job is `failed` with an `UnrecoverableError` on an early attempt, that `VideoProcessor.onFailed` leaves the video in `processing`, and that `reconcileProcessing` marks it `PROCESSING_FAILED`. Takes about 1.2–1.6 s. The first version of this test waited for the job to reach `failed` straight from the stalled checker and timed out (fix attempt 1/3); the cause is the 6.7 deferred-failure behavior, recorded under SI-03.11.
+  - `VIDEO_MAINTENANCE_SCHEDULER_ID` and `VIDEO_MAINTENANCE_SWEEP_EVERY_MS` were added to `queue.constants.ts`.
+  - `expireStaleDrafts` returns the number of drafts it expired and `reconcileProcessing` returns `{ requeued, failed }`; the sweep processor logs them. Each video is handled in its own `try/catch`: one storage or Redis error is logged and the sweep goes on with the others.
+  - A stale draft without `upload_id` skips the abort and is still marked expired. A job in `failed` is reconciled as `PROCESSING_FAILED` even when its `failedReason` is `UNSUPPORTED_FORMAT` (the plan's rule); this only matters if the processor's listener did not record the reason itself.
+  - `VideosService.findStaleDrafts`/`findStuckProcessing` share a private `findInStatusSince(status, olderThan)` (`updated_at < olderThan`, ascending). Their behavior is covered through the maintenance integration spec, not a separate `VideosService` test.
+  - The scheduler exposes `schedule()`, called from `onApplicationBootstrap`; the test calls `onApplicationBootstrap` twice and finds one scheduler `video-maintenance-sweep` with `every: 3600000`.
 
 ### SI-03.13 — Entrypoint do worker e serviço Compose `video-worker`
 - **Status:** pending
