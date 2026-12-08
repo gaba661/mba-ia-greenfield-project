@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 10/15 completed
+**SIs:** 11/15 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e validação de env
 - **Status:** completed
@@ -102,9 +102,15 @@
   - `src/test/media-fixtures.ts` also generates a plain text file (`notMedia`) for the "not media" probe test. The thumbnail test reads the JPEG size back with `MediaProbe` (ffprobe sees the JPEG as one `mjpeg` video stream).
 
 ### SI-03.11 — VideoProcessor: processamento automático e geração de thumbnail
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 22 passing — `video.processor.spec.ts`, `video.processor.integration-spec.ts`, `video-processing.module.spec.ts`; full `npm test` 336 passing (42 suites), `npm run test:e2e` 77 passing (7 suites), `tsc --noEmit` clean, eslint clean on the changed files; no object left under `videos/` in the test bucket
+- **Observations:**
+  - **Stalled jobs (plan vs BullMQ 6.7.13):** the plan says the `failed` listener also covers a job stalled above `maxStalledCount`. In BullMQ 6.7.13 that job is failed by the `moveStalledJobsToWait` Lua script, and the Worker only emits `stalled` (no Worker `failed` event), so `onFailed` never sees it. The video stays `processing` until the SI-03.12 reconciliation finds the job in `failed` and marks `PROCESSING_FAILED`. No `stalled` listener was added (not in the plan).
+  - `onFailed` recognizes the refused format by `name === 'UnrecoverableError'` and `message === 'UNSUPPORTED_FORMAT'`; any other unrecoverable error falls back to the attempts check. A transition error inside the listener is caught and logged, so it never becomes an unhandled rejection.
+  - `process` also returns without error when the video row no longer exists. The final `processing → ready` update is conditional; if it does not apply (the video left `processing` meanwhile) the result is ignored and the thumbnail object stays.
+  - `MediaNoVideoStreamError` from `MediaProbe` (SI-03.10) is mapped to `UnrecoverableError('UNSUPPORTED_FORMAT')`; a `MediaProcessError` (unreadable file, 404 source, network) is retried and ends as `PROCESSING_FAILED`, which is what the integration test with a missing source object shows.
+  - The integration spec calls `process`/`onFailed` directly with a fake job (no running Worker): `Test.createTestingModule(...).compile()` does not run `onModuleInit`, so `@nestjs/bullmq` does not create the Worker. The real Worker path is covered by SI-03.15.
+  - The integration spec prints two expected Nest `Logger` ERROR lines (the refused format and the missing source cases).
 
 ### SI-03.12 — Varredura horária: rascunhos abandonados e reconciliação de processamento
 - **Status:** pending
