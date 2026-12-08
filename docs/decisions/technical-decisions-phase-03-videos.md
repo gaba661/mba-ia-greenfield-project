@@ -341,6 +341,9 @@ _Subprojects in scope:_
 
 **Decision:** **A (`draft → processing → ready | failed`, with `failure_reason`)**. User's choice, following the recommendation. Rule: Phase 04 publication is a separate column, never new values in this enum. Transitions are conditional updates (`… WHERE status = <expected>`). The draft row (with its `public_id`, TD-16) is created in the initiate request.
 
+**Revisions:**
+- 2026-12-07 — The draft row gets a required `title`. It is sent in the `POST /videos` (initiate) body, trimmed, then validated to 1–100 characters (class-validator, phase-02-auth/TD-06; empty after trim → 400), and stored in a non-null `title` column (`varchar(100)`) on `videos`. Rationale: the challenge's persistence section requires a title column, and the draft is created at initiate, so the title has to arrive in that request.
+
 ---
 
 ## TD-11: Processing Failure Handling — Retries, Idempotency and Lost Jobs
