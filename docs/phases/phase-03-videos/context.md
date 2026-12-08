@@ -3,7 +3,7 @@ kind: phase
 name: phase-03-videos
 sources_mtime:
   docs/project-plan.md: "2026-12-07T17:10:50-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T19:21:51-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T22:19:48-03:00"
   docs/decisions/technical-decisions-openapi-docs-nestjs.md: "2026-12-07T18:37:38-03:00"
   docs/phases/phase-01-configuracao-base/context.md: "2026-12-07T18:37:38-03:00"
   docs/phases/phase-02-auth/context.md: "2026-12-07T18:37:38-03:00"
@@ -34,44 +34,47 @@ sources_mtime:
 
 **Deliverables:** upload de até 10GB funcional, processamento automático do vídeo, streaming funcionando, URLs únicas geradas.
 
-**Affected subprojects:** _None explicitly mentioned in the Phase 03 section._
+**Affected subprojects:** _No subprojects are named in this phase's section._
 
 **Deferred subprojects:** _None._
 
-**Sequencing notes:** "> Depende de: Fase 01, Fase 02" — Intro sentence: "Upload de arquivos grandes sem travar o sistema, processamento automático do vídeo e geração de URL única."
+**Sequencing notes:** > Depende de: Fase 01, Fase 02
 
 **Neighbors (for boundary detection only):**
 
-- **Phase 02:** Fase 02 — Cadastro, Login e Gerenciamento de Conta (> Depende de: Fase 01)
-- **Phase 04:** Fase 04 — Gerenciamento de Vídeos e Canal (> Depende de: Fase 02, Fase 03)
+- **Phase 02:** Fluxo completo de criação de conta, confirmação por e-mail, login, logout e recuperação de senha.
+- **Phase 04:** Edição das informações do vídeo, fluxo de rascunho e publicação, painel de administração do canal e página pública.
 
 ## Decisions Index
 
 | Ref | Source | Scope | Topic | Status | Decision | Libraries |
 |-----|--------|-------|-------|--------|----------|-----------|
 | phase-03-videos/TD-01 | phase | Backend | Queue Technology for Background Processing | decided | A (BullMQ + Redis via `@nestjs/bullmq`) | @nestjs/bullmq@^12.0.2, bullmq@^6 |
-|     └─ Last revision: 2026-12-07 — Libraries line filled with `@nestjs/bullmq@^12.0.2, bullmq@^6`, the versions pi… | | | | | | |
+|     └─ Last revision: 2026-12-07 — Libraries line filled with `@nestjs/bullmq@^12.0.2, bullmq@^6`, the versions… | | | | | | |
 | phase-03-videos/TD-02 | phase | Backend | Object Storage Server Image (local S3-compatible) | decided | A (Pigsty-maintained MinIO fork, fixed tag) | — |
-|     └─ Last revision: 2026-12-07 — Image confirmed as `pgsty/silo:RELEASE.2026-12-07T07-00-00Z`, the fork's current… | | | | | | |
-| phase-03-videos/TD-03 | phase | Backend | S3 Client Library | decided | A (AWS SDK v3: `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`) | @aws-sdk/client-s3@^3.1186.0, @aws-sdk/s3-request-presigner@^3.1186.0 |
-| phase-03-videos/TD-04 | phase | Backend | Presigning Endpoint — Internal vs Public Storage Host | decided | A (two S3 clients: internal I/O + public signing) | — |
-| phase-03-videos/TD-05 | phase | Backend | Bucket and Object Key Layout | decided | A (one private bucket, `videos/{videoId}/…`) | — |
-| phase-03-videos/TD-06 | phase | Backend | Bucket Provisioning and CORS Configuration | decided | A (one-shot Compose init with `mcli`, per-bucket CORS) | — |
+|     └─ Last revision: 2026-12-07 — Image confirmed as `pgsty/silo:RELEASE.2026-12-07T07-00-00Z`, the fork's… | | | | | | |
+| phase-03-videos/TD-03 | phase | Backend | S3 Client Library | decided | A (AWS SDK v3 client-s3 + s3-request-presigner) | @aws-sdk/client-s3@^3.1186.0, @aws-sdk/s3-request-presigner@^3.1186.0 |
+| phase-03-videos/TD-04 | phase | Backend | Presigning Endpoint — Internal vs Public Storage Host | decided | A (two S3 clients: internal + public) | — |
+| phase-03-videos/TD-05 | phase | Backend | Bucket and Object Key Layout | decided | A (one private bucket, `videos/{videoId}/...` keys) | — |
+|     └─ Last revision: 2026-12-07 — The `videos` row stores the storage keys: a non-null `source_key`, set at… | | | | | | |
+| phase-03-videos/TD-06 | phase | Backend | Bucket Provisioning and CORS Configuration | decided | A (one-shot Compose init service with `mcli`) | — |
 | phase-03-videos/TD-07 | phase | Cross-layer | Upload Protocol for Files up to 10 GB | decided | A (presigned multipart, direct to storage) | — |
-| phase-03-videos/TD-08 | phase | Cross-layer | Multipart Part Size, Upload Size Limit and Part-URL Presign… | decided | A (fixed 64 MiB parts, batched ~1 h part URLs) | — |
+| phase-03-videos/TD-08 | phase | Cross-layer | Multipart Part Size, Upload Size Limit and Part-URL Presign… | decided | A (fixed 64 MiB parts; batched on-demand part URLs) | — |
 | phase-03-videos/TD-09 | phase | Backend | Cleanup of Abandoned Multipart Uploads and Stale Drafts | decided | A (hourly BullMQ sweeper + storage expiry backstop) | — |
 | phase-03-videos/TD-10 | phase | Cross-layer | Video Status Lifecycle and Draft Pre-registration | decided | A (`draft → processing → ready \| failed`) | — |
+|     └─ Last revision: 2026-12-07 — The draft row gets a required `title`. It is sent in the `POST /videos`… | | | | | | |
 | phase-03-videos/TD-11 | phase | Backend | Processing Failure Handling — Retries, Idempotency and Lost… | decided | A (BullMQ-native semantics + periodic reconciliation) | — |
 | phase-03-videos/TD-12 | phase | Backend | Video Worker Runtime Topology | decided | A (separate `video-worker` Compose service, same image) | — |
 | phase-03-videos/TD-13 | phase | Backend | Media Tooling — Metadata Extraction and Thumbnail Generation | decided | A (spawn system `ffprobe`/`ffmpeg`) | — |
-| phase-03-videos/TD-14 | phase | Backend | How the Worker Reads the Source Object | decided | A (presigned GET URL as ffmpeg input) | — |
-|     └─ Last revision: 2026-12-07 — Worker read-URL TTL made env-configurable as `WORKER_SOURCE_URL_TTL_SECONDS` (default 900 = 15 mi… | | | | | | |
-| phase-03-videos/TD-15 | phase | Cross-layer | Accepted Input Formats and Playback Compatibility | decided | A (browser-playable allowlist, validated by ffprobe) | — |
-| phase-03-videos/TD-16 | phase | Cross-layer | Unique Public Video Identifier (URL Strategy) | decided | B (11-char base64url `public_id`) | — |
+| phase-03-videos/TD-14 | phase | Backend | How the Worker Reads the Source Object | decided | A (presigned GET URL as ffprobe/ffmpeg input) | — |
+|     └─ Last revision: 2026-12-07 — Worker read-URL TTL made env-configurable as `WORKER_SOURCE_URL_TTL_SECONDS`… | | | | | | |
+| phase-03-videos/TD-15 | phase | Cross-layer | Accepted Input Formats and Playback Compatibility | decided | A (browser-playable allowlist, ffprobe-validated) | — |
+|     └─ Last revision: 2026-12-07 — The `POST /videos` (initiate) body carries a required `contentType` string… | | | | | | |
+| phase-03-videos/TD-16 | phase | Cross-layer | Unique Public Video Identifier (URL Strategy) | decided | B (11-char base64url `public_id`, unique index) | — |
 | phase-03-videos/TD-17 | phase | Cross-layer | Streaming and Download Delivery | decided | A (presigned GET URLs; storage serves Range/206) | — |
-|     └─ Last revision: 2026-12-07 — One TTL for `streamUrl`, `downloadUrl` and `thumbnailUrl`: `STREAM_URL_TTL_SECONDS`, default 2160… | | | | | | |
-| phase-03-videos/TD-18 | phase | Backend | Test Infrastructure for Storage, Queue and Media Processing | decided | A (real Compose infra, test bucket + BullMQ prefix) | — |
-|     └─ Last revision: 2026-12-07 — e2e and integration tests run inside the `nestjs-api` container, so the test env sets `S3_PUBLIC_E… | | | | | | |
+|     └─ Last revision: 2026-12-07 — One TTL for `streamUrl`, `downloadUrl` and `thumbnailUrl`:… | | | | | | |
+| phase-03-videos/TD-18 | phase | Backend | Test Infrastructure for Storage, Queue and Media Processing | decided | A (real Compose infra, isolated bucket + BullMQ prefix) | — |
+|     └─ Last revision: 2026-12-07 — e2e and integration tests run inside the `nestjs-api` container, so the test… | | | | | | |
 
 _Source files:_
 
@@ -103,7 +106,7 @@ _Source files:_
 
 ### phase-03-videos/TD-02
 
-**Recommendation:** **Option A, pinned to `pgsty/silo:RELEASE.2026-12-07T07-00-00Z`**. It is the same Pigsty fork the user chose, under its current name. Pinning `pgsty/minio:RELEASE.2026-08-04T00-00-00Z` (the last tag under the old name) would **lack per-bucket CORS**, which TD-06 depends on, and miss the Aug–Dec 2026 security releases.
+**Recommendation:** Pinned to `pgsty/silo:RELEASE.2026-12-07T07-00-00Z`. It is the same Pigsty fork the user chose, under its current name. Pinning `pgsty/minio:RELEASE.2026-08-04T00-00-00Z` (the last tag under the old name) would **lack per-bucket CORS**, which TD-06 depends on, and miss the Aug–Dec 2026 security releases.
 **Libraries:** —
 
 **Revisions:**
@@ -124,6 +127,9 @@ _Source files:_
 **Recommendation:** Keying by the internal video UUID makes collisions impossible by construction and keeps each video self-contained. Fully private access avoids pre-empting Phase 04's visibility rules. A public thumbnail prefix can be added later if listing performance demands it. Only the original file is stored (no renditions, see TD-15), which keeps storage at ~1× the uploaded size.
 **Libraries:** —
 
+**Revisions:**
+- 2026-12-07 — The `videos` row stores the storage keys: a non-null `source_key`, set at initiate (TD-10) to `videos/{videoId}/source`, and a nullable `thumbnail_key`, set by the worker to `videos/{videoId}/thumbnail.jpg` when it writes the thumbnail (TD-13). The key layout is unchanged. Rationale: the challenge's persistence section requires the file's and the thumbnail's storage keys on the table. `thumbnail_key` is nullable because the thumbnail doesn't exist until processing finishes.
+
 ### phase-03-videos/TD-06
 
 **Recommendation:** It keeps admin operations out of the app and expresses CORS in the same per-bucket form AWS S3 uses. It runs idempotently with every `docker compose up`, which satisfies the acceptance criterion that new infra comes up with the backend. Fall back to C only if TD-02's image stays on `pgsty/minio`. The init service also creates the test bucket used by TD-18.
@@ -141,13 +147,16 @@ _Source files:_
 
 ### phase-03-videos/TD-09
 
-**Recommendation:** with storage-side expiry kept as a backstop. Set SILO's `MINIO_API_STALE_UPLOADS_EXPIRY` **longer** than the app TTL (e.g. 48 h vs 24 h) so the sweeper always runs first and records the DB state. Marking `failed` rather than deleting keeps an auditable trail; deleting failed drafts is a Phase 04 management feature.
+**Recommendation:** With storage-side expiry kept as a backstop. Set SILO's `MINIO_API_STALE_UPLOADS_EXPIRY` **longer** than the app TTL (e.g. 48 h vs 24 h) so the sweeper always runs first and records the DB state. Marking `failed` rather than deleting keeps an auditable trail; deleting failed drafts is a Phase 04 management feature.
 **Libraries:** —
 
 ### phase-03-videos/TD-10
 
 **Recommendation:** It follows the capability and the challenge vocabulary with the least schema. The naming overlap is contained by one rule recorded here: **Phase 04 publication is a separate column, not new enum values.** Transitions are performed with conditional updates (`… WHERE status = <expected>`) so concurrent or repeated events are idempotent (TD-11). The draft row (with its public ID, TD-16) is created in the initiate request, before any byte is uploaded.
 **Libraries:** —
+
+**Revisions:**
+- 2026-12-07 — The draft row gets a required `title`. It is sent in the `POST /videos` (initiate) body, trimmed, then validated to 1–100 characters (class-validator, phase-02-auth/TD-06; empty after trim → 400), and stored in a non-null `title` column (`varchar(100)`) on `videos`. Rationale: the challenge's persistence section requires a title column, and the draft is created at initiate, so the title has to arrive in that request.
 
 ### phase-03-videos/TD-11
 
@@ -176,6 +185,9 @@ _Source files:_
 
 **Recommendation:** It keeps the promise that `ready` means playable without adding transcoding to a phase that does not ask for it. Transcoding/adaptive streaming (C, or HLS in TD-17) is recorded as a **future enhancement**, not part of Phase 03.
 **Libraries:** —
+
+**Revisions:**
+- 2026-12-07 — The `POST /videos` (initiate) body carries a required `contentType` string next to `sizeBytes`. Missing or not a string → 400 `VALIDATION_ERROR` (class-validator, phase-02-auth/TD-06). Any value other than exactly `video/mp4`, `video/quicktime` or `video/webm` → 422 `UNSUPPORTED_FORMAT`, checked in the service before `CreateMultipartUpload`, and no row is created. The value is not stored: the worker's ffprobe check stays the source of truth, and delivery derives the Content-Type from `container_format`. Rationale: the Decision already says initiate accepts only these three types, but the phase plan sent only `sizeBytes`, so nothing actually ran the initiate check.
 
 ### phase-03-videos/TD-16
 
