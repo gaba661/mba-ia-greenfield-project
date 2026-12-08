@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 1/15 completed
+**SIs:** 2/15 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e validação de env
 - **Status:** completed
@@ -13,9 +13,14 @@
   - Fix after review: `test/jest-e2e.json` has `rootDir: "."` resolved to `test/`, so the first `setupFiles` entry `<rootDir>/src/test/test-env.ts` did not exist and broke every e2e run. Corrected to `<rootDir>/../src/test/test-env.ts`; `jest --config test/jest-e2e.json --showConfig` resolves it to `/home/node/app/src/test/test-env.ts`, and the full `npm run test:e2e` loads and passes (52 tests, 3 suites). The unit config (`rootDir: src`, `<rootDir>/test/test-env.ts`) was already correct.
 
 ### SI-03.2 — Infra: serviços Compose `redis`, `storage` e `storage-init` e ffmpeg na imagem
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** no tests (Infra) — ACs verified manually: `redis`/`storage` healthy, `storage-init` exit 0 and re-run exit 0 with an existing object kept, `CONFIG GET` = `noeviction`/`yes`, preflight `OPTIONS` (Origin `http://localhost:3001`, PUT) → `Access-Control-Allow-Origin` of that origin, presigned PUT exposes `ETag`, anonymous GET → 403, `ffprobe`/`ffmpeg -version` exit 0; sanity `npm run test:e2e` 52 passing
+- **Observations:**
+  - `compose.yaml` keeps the project's default ports (`redis` 6379, `storage` 9000/9001); this machine's host ports live only in the local, git-excluded `compose.override.yaml` with `!override` (`redis` 23079, `storage` 23090/23091).
+  - `storage-init` reuses the SILO image (it bundles `mcli` and `sh`, but no `grep`/`sed`), with the entrypoint overridden to the mounted `docker/storage-init.sh`; the CORS XML is generated with `printf` and supports a comma-separated `STORAGE_CORS_ALLOWED_ORIGINS`.
+  - Storage healthcheck uses `curl -fsS http://localhost:9000/minio/health/live` (HTTP liveness, per the plan); the image also offers `silo healthcheck live`.
+  - Added `STORAGE_CORS_ALLOWED_ORIGINS=http://localhost:3001` to `.env` and `.env.example` (Compose interpolates it; default also set in `compose.yaml`).
+  - The subproject `README.md` was still the Nest starter text; added a "Development environment" section with the service table and readiness checks, leaving the rest as is.
 
 ### SI-03.3 — StorageModule: clientes S3 interno e público e StorageService
 - **Status:** pending

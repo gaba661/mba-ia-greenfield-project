@@ -13,6 +13,9 @@ docker compose ps   # all services must show status "running"
 Then verify each infrastructure service is actually ready to accept connections — not just running:
 
 - **PostgreSQL:** `docker compose exec db pg_isready -U streamtube` — expect `accepting connections`
+- **Redis:** `docker compose exec redis redis-cli ping` — expect `PONG`
+- **Storage (SILO, S3-compatible):** `docker compose exec storage curl -fsS http://localhost:9000/minio/health/live` — expect exit code 0 (the `storage` service also reports `healthy` in `docker compose ps`)
+- **Storage provisioning:** `docker compose ps -a storage-init` — expect `Exited (0)`; it is a one-shot service that creates the buckets (`S3_BUCKET`, `S3_TEST_BUCKET`) and their CORS on every `up`, idempotently
 
 Only start the NestJS dev server (`npm run start:dev`) when the user **explicitly** asks to run the application — never as part of "start the environment".
 
@@ -32,8 +35,12 @@ docker compose exec nestjs-api npm run start:dev
 ```
 
 Services:
-- `nestjs-api` — NestJS API, port `3000`
+- `nestjs-api` — NestJS API, port `3000` (image ships `ffmpeg`/`ffprobe` for video processing)
 - `db` — PostgreSQL 17, port `5432`, database `streamtube`, user/password `streamtube`
+- `mailpit` — SMTP capture, ports `1025` (SMTP) and `8025` (web UI)
+- `redis` — Redis 8 for the BullMQ queues, port `6379` (`noeviction`, AOF on)
+- `storage` — SILO (MinIO fork, S3-compatible) object storage, ports `9000` (S3 API) and `9001` (console); root credentials are `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`; buckets are private (presigned URLs only)
+- `storage-init` — one-shot `mcli` job (`docker/storage-init.sh`) that creates `S3_BUCKET` and `S3_TEST_BUCKET` and sets their CORS (`STORAGE_CORS_ALLOWED_ORIGINS`, default `http://localhost:3001`); `nestjs-api` waits for it to finish
 
 All verification and teardown commands run on the **host machine**:
 
@@ -43,6 +50,11 @@ curl http://localhost:3000
 
 # Verify PostgreSQL is ready (runs inside the db container)
 docker compose exec db pg_isready -U streamtube
+
+# Verify Redis and storage are ready, and that storage provisioning succeeded
+docker compose exec redis redis-cli ping
+docker compose exec storage curl -fsS http://localhost:9000/minio/health/live
+docker compose ps -a storage-init
 
 # Check container logs
 docker compose logs nestjs-api
@@ -79,6 +91,8 @@ npm run format                           # Prettier formatting
 docker compose ps
 docker compose logs nestjs-api
 docker compose exec db pg_isready -U streamtube
+docker compose exec redis redis-cli ping
+docker compose ps -a storage-init
 curl http://localhost:3000
 ```
 
