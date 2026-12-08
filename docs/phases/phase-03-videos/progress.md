@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
-**Status:** in_progress
-**SIs:** 15/16 completed
+**Status:** completed
+**SIs:** 16/16 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e validação de env
 - **Status:** completed
@@ -169,15 +169,18 @@
   - Historical docs of `task-openapi-docs-nestjs` (`library-refs.md`) still show the old ts-node script; they were left as they are.
 
 ### SI-03.16 — Fixar `@nestjs/bullmq@11.0.5` e instalar `ioredis@^5` (amendment of SI-03.1)
-- **Status:** pending
-- **Tests:** —
-- **Observations:** Appended by /plan-build append-mode on 2026-12-08; tracks delta from phase-03-videos/TD-01 Revision 2026-12-08. The code change already shipped as the SI-03.5 deviation (`package.json` has `@nestjs/bullmq` 11.0.5 and `ioredis` ^5.11.1); this SI only checks it against the revised TD.
+- **Status:** completed
+- **Tests:** no new tests (per plan); regression suites passing: full `npm test` 391 passing (48 suites), `npm run test:e2e` 92 passing (9 suites), no `Unexpected token 'export'` in either log; `tsc --noEmit` clean; `npm run lint` 0 errors (1 pre-existing warning in `auth.service.integration-spec.ts`)
+- **Observations:**
+  - No code change: the deps already shipped with SI-03.5 (commit `b43cf69`). `package.json` has `"@nestjs/bullmq": "11.0.5"` (exact), `bullmq` `^6.7.13`, `ioredis` `^5.11.1`; `package-lock.json` has `@nestjs/bullmq` and `@nestjs/bull-shared` at 11.0.5 and `ioredis` at 5.11.1. In the container, `npm ls @nestjs/bullmq ioredis` resolves 11.0.5 and 5.11.1 and exits 0.
+  - Jest configs checked (`package.json` `jest` key, `test/jest-e2e.json`, `tsconfig*.json`): no `transformIgnorePatterns` or `allowJs`. The `^.+\\.(t|j)s$` → ts-jest transform comes from the initial project scaffold, and the e2e `astTransformers` is the Swagger plugin from SI-03.15. Neither is an ESM workaround.
+  - Out of scope, already there before this SI: `npm ls --all` lists `chokidar@4.0.3 invalid: "^3.3.0"` required by `nunjucks` under `@nestjs-modules/mailer`. It has nothing to do with the queue and does not break `npm ls` of the queue packages.
 
-## Final verification (2026-12-08)
+## Final verification (2026-12-08, re-run after SI-03.16)
 
 - `npm test`: 391 passing (48 suites)
 - `npm run test:e2e`: 92 passing (9 suites)
 - `npx tsc --noEmit`: clean
 - `npm run lint`: 0 errors (1 pre-existing warning in `auth.service.integration-spec.ts`)
 - `npm run build`: emits `dist/main.js` and `dist/worker.js` (and `dist/openapi-export.js`)
-- Migration `CreateVideos1796726631537` applied; `nestjs-project/openapi.json` has the six `/videos` operations and `InitiateUploadDto.required` = `title`, `sizeBytes`, `contentType`; Compose `redis`, `storage`, `video-worker` running, `storage-init` exited 0.
+- Migration `CreateVideos1796726631537` applied; Compose `redis`, `storage`, `video-worker` running, `storage-init` exited 0.
