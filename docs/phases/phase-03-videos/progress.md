@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 3/15 completed
+**SIs:** 4/15 completed
 
 ### SI-03.1 — Infra: dependências, namespaces de configuração e validação de env
 - **Status:** completed
@@ -32,9 +32,15 @@
   - Integration tests write under a random `storage-it/<uuid>/` prefix in the test bucket and abort/delete everything in `afterAll`; verified the bucket has no leftover objects or incomplete uploads after the run.
 
 ### SI-03.4 — Entidade Video, migration e VideosService
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 26 passing (`video.entity.integration-spec.ts` 12, `videos.service.integration-spec.ts` 10, `videos.module.spec.ts` 1, `migrations.integration-spec.ts` 3); full `npm test` 200 passing (29 suites, run twice) and `npm run test:e2e` passing
+- **Observations:**
+  - Migration `1796726631537-CreateVideos.ts` generated with the TypeORM CLI from the entity (named checks `CHK_videos_*` and indexes `IDX_videos_*` declared on the entity via `@Check`/`@Index`); a second `migration:generate` after running it reports no schema changes, so the `synchronize: true` test data sources do not drift from the migration.
+  - CLI check: `migration:revert` removed `videos` and `video_status`, `migration:run` re-applied it.
+  - Fix after review (`.claude/rules/nestjs-entities.md` — "Always define both sides of a relationship"): added `@OneToMany(() => Video, (video) => video.channel) videos` on `Channel` and linked `Video.channel` back to it. Added `Video` to the `ALL_ENTITIES` test setup lists of the 10 existing specs that build the DB with `Channel` (`auth.module.spec`, `auth.service.integration-spec`, `refresh-token`/`verification-token`/`channel`/`user` entity integration specs, `channels.module.spec`, `channels.service.integration-spec`, `users.module.spec`, `users.service.integration-spec`), setup only — no assertion or count changed. E2E specs use `AppModule` (which registers `VideosModule`) and needed no change. `migration:generate` still reports no schema changes. Verified afterwards: full `npm test` 200 passing (29 suites), `npm run test:e2e` 52 passing (3 suites), `tsc --noEmit` clean, `npm run lint` 0 errors and 1 warning (`no-unsafe-argument` in `auth.service.integration-spec.ts`, present before this change at line 474; out of scope).
+  - Added `src/videos/videos.constants.ts` (`VIDEO_FAILURE_REASONS`) for the failure codes; used by the tests now and by the upload/worker SIs later.
+  - Fix in `src/database/migrations.integration-spec.ts`: its `beforeAll` dropped the tables in parallel (`Promise.all` of `DROP ... CASCADE`); with the new `videos → channels` FK this deadlocked in the full suite and left the `migrations` table empty. Drops are now sequential; the full suite passed twice afterwards and the DB ended with all three migrations recorded.
+  - `VideosService.transition` uses an `UPDATE … WHERE id AND status` query builder; tests confirm it refreshes `updated_at` (needed by the hourly sweep) and that only one of two concurrent transitions wins.
 
 ### SI-03.5 — QueueModule: BullMQ, filas de vídeo e produtor de processamento
 - **Status:** pending
