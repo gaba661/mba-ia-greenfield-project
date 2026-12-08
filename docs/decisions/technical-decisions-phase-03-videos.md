@@ -181,6 +181,9 @@ _Subprojects in scope:_
 
 **Decision:** **A (one private bucket, keys `videos/{videoId}/source` and `videos/{videoId}/thumbnail.jpg`)**. User's choice, following the recommendation. All access goes through presigned URLs; no anonymous bucket policy.
 
+**Revisions:**
+- 2026-12-07 — The `videos` row stores the storage keys: a non-null `source_key`, set at initiate (TD-10) to `videos/{videoId}/source`, and a nullable `thumbnail_key`, set by the worker to `videos/{videoId}/thumbnail.jpg` when it writes the thumbnail (TD-13). The key layout is unchanged. Rationale: the challenge's persistence section requires the file's and the thumbnail's storage keys on the table. `thumbnail_key` is nullable because the thumbnail doesn't exist until processing finishes.
+
 ---
 
 ## TD-06: Bucket Provisioning and CORS Configuration
