@@ -1,11 +1,11 @@
 ---
 kind: phase
 name: phase-03-videos
-status: dirty
+status: clean
 issue_count: 0
 sources_mtime:
-  docs/phases/phase-03-videos/context.md: "2026-12-07T22:25:44-03:00"
-  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T22:19:48-03:00"
+  docs/phases/phase-03-videos/context.md: "2026-12-07T22:29:52-03:00"
+  docs/decisions/technical-decisions-phase-03-videos.md: "2026-12-07T22:29:13-03:00"
 issues:
   - id: IC-1
     status: resolved
@@ -108,11 +108,35 @@ advisories: []
 
 ### Inconsistencies
 
-_None._ The three new revisions agree with each other and with the TDs around them. TD-05 sets `source_key` at initiate and `thumbnail_key` from the worker. TD-10 adds a required `title`. TD-15 adds a required `contentType` checked before `CreateMultipartUpload`, with no row created on rejection. The `videos/{videoId}/source` key matches TD-05's layout. The worker's `thumbnail.jpg` matches TD-13's JPEG frame policy. A nullable `thumbnail_key` fits TD-10's `draft → processing → ready | failed` lifecycle. `contentType` travels next to `sizeBytes` in the same initiate body that TD-08 uses for the declared size. No TD has `Scope: Frontend`, so the orphan check does not fire.
+_None._ The two AMB-6 revisions agree with each other and with the TDs around them. TD-15 maps the `mov,mp4,…` family to `video/mp4` and `matroska,webm` to `video/webm`, and throws on anything else. TD-17 applies that result as `ResponseContentType` on `streamUrl` and `downloadUrl`, and `downloadUrl` keeps `ResponseContentDisposition: attachment`. The mapping matches the three types initiate accepts (`video/mp4`, `video/quicktime`, `video/webm`, TD-15 first revision): QuickTime is served as `video/mp4`, which is consistent because ffprobe reports the same `format_name` for both. `container_format` keeps the raw value, so no column is added beyond TD-05 (`source_key`, `thumbnail_key`) and TD-10 (`title`). TD-17's statement that "the storage object carries no reliable Content-Type" fits TD-15's rule that the initiate `contentType` is not stored. No TD has `Scope: Frontend`, so the orphan check does not fire.
 
 ### Ambiguities
 
-_None open._ AMB-6 resolved — see `## Resolved Issues`.
+_None._ The 9 capability bullets break down into concrete SIs. TTLs (AMB-4), presigning inside Compose (AMB-5) and the delivery Content-Type (AMB-6) are resolved.
+
+### Missing Decisions
+
+_None._ All 9 capability bullets map to ≥1 TD in `## Capability Coverage`. The HTTP error format for `nestjs-project` comes from `phase-02-auth/TD-07`, and the 400 `VALIDATION_ERROR` and 422 `UNSUPPORTED_FORMAT` responses (TD-15) follow it. Decisão #29 (contract sync) does not fire, because the UI inventory is deferred.
+
+### Dependency Gaps
+
+_None._ Phases 01/02 deliver the prerequisites: authenticated users and channels, the JWT guard, the error format, namespaced config and the TypeORM setup. Inside the phase, the order follows the capability list: storage and queue → upload/draft → processing/thumbnail → URL → streaming/download. The Content-Type mapping (TD-15) depends only on `container_format`, which the processing step writes before delivery reads it.
+
+### Inherited Constraint Conflicts
+
+_None._ The `title` (TD-10) and `contentType` (TD-15) checks use class-validator, as `phase-02-auth/TD-06` requires. The 400/422 responses use the `phase-02-auth/TD-07` format. The new env keys (`STREAM_URL_TTL_SECONDS`, `WORKER_SOURCE_URL_TTL_SECONDS`, `UPLOAD_*`, `S3_*`) follow `registerAs` + Joi (phase 01) and the Docker service-name rule. Direct browser ↔ storage transfer is compatible with the strict-BFF model in `phase-02-auth-frontend/TD-01`.
+
+### Unresolved Open Questions
+
+_None._ No TD is `pending`. The UI inventory is deferred, so it has no open questions.
+
+### UI Coverage Gaps
+
+_None._ The UI inventory is deferred (`_No screen inventory — UI↔API sync deferred._`), so Check 7 does not apply.
+
+_Check 8 (cross-slice coverage) was skipped: Phase 03 has a single slice (`phase-03-videos`). No custom rules were loaded (`docs/rules/plan-validate/` does not exist)._
+
+## Resolved Issues`.
 
 ### Missing Decisions
 
