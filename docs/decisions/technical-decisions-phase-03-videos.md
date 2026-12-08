@@ -52,9 +52,10 @@ _Subprojects in scope:_
 **Recommendation:** **Option A (BullMQ + Redis)**. It has the richest built-in support for what TD-09/TD-11 need (deterministic `jobId`, attempts/backoff, stalled recovery, job schedulers) behind an official Nest module that is confirmed compatible with Nest 11. Redis is a small, well-understood addition to Compose. Pin `@nestjs/bullmq@^12.0.2` + `bullmq@^6`. Pin Redis to a **fixed tag**, e.g. `redis:8.12.1` (GA on Docker Hub, 2026-12-05; no `latest`), started with `--maxmemory-policy noeviction --appendonly yes`. B is the credible "no new service" alternative, but it is too new to bet the phase on.
 
 **Decision:** **A (BullMQ + Redis via `@nestjs/bullmq`)**. User's choice: BullMQ is simpler to work with (the challenge does not mandate a specific queue). Redis image with a fixed tag.
-**Libraries:** @nestjs/bullmq@^12.0.2, bullmq@^6
+**Libraries:** @nestjs/bullmq@11.0.5, bullmq@^6, ioredis@^5
 **Revisions:**
 - 2026-12-07 — Libraries line filled with `@nestjs/bullmq@^12.0.2, bullmq@^6`, the versions pinned in the Recommendation; the Redis image tag stays in the prose as infrastructure (IC-1). Rationale: Libraries line omitted when the decision was recorded.
+- 2026-12-08 — Libraries line revised to `@nestjs/bullmq@11.0.5` (pinned exactly), `bullmq@^6`, `ioredis@^5`; Option A (BullMQ + Redis) unchanged. Rationale: `@nestjs/bullmq` 12.x and `@nestjs/bull-shared` 12.x are pure ESM and break the project's CommonJS Jest setup; 11.0.5 is the last CommonJS line (peers `@nestjs/core` ^10 || ^11, `bullmq` ^3 … ^6) and the version Context7 documents. `ioredis` is an optional peer of `bullmq` 6 and must be installed, or no queue connects (found while implementing SI-03.5).
 
 ---
 
