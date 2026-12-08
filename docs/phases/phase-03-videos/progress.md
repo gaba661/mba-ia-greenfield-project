@@ -184,3 +184,32 @@
 - `npm run lint`: 0 errors (1 pre-existing warning in `auth.service.integration-spec.ts`)
 - `npm run build`: emits `dist/main.js` and `dist/worker.js` (and `dist/openapi-export.js`)
 - Migration `CreateVideos1796726631537` applied; Compose `redis`, `storage`, `video-worker` running, `storage-init` exited 0.
+
+## Manual evidence (2026-12-08, real stack)
+
+Run against the local Compose stack (this machine publishes the ports through a local, untracked `compose.override.yaml`: API 23000, storage 23090, Mailpit 23080; inside Compose the services use the default ports). Every call below went over HTTP from the host, the way a browser would; the video bytes went straight to the storage through the presigned part URLs and never through the API.
+
+**Stack from zero.** `docker compose down -v` → `docker compose up -d --build`: `db`, `mailpit`, `redis`, `storage` healthy, `storage-init` `Exited (0)` (buckets `streamtube-videos` and `streamtube-videos-test` created, CORS set), `nestjs-api` and `video-worker` up. `npm run migration:run` applied `CreateUsersAndChannels`, `CreateAuthTokens` and `CreateVideos`. Worker log: `[VideoWorker] Connected to Redis redis:6379 (prefix "bull"); consuming "video-processing" (concurrency 1) and "video-maintenance"`.
+
+**Happy path, real MP4** (`ffmpeg testsrc` + sine, 6 s, 1280x720, H.264/AAC, 145463 bytes):
+- register (201) → confirmation link from Mailpit (204) → login.
+- `POST /videos` `{title: "  Vídeo manual  ", sizeBytes: 145463, contentType: "video/mp4"}` → 201 `{publicId: "n9OtMwcFRRI", title: "Vídeo manual", status: "draft", partSizeBytes: 67108864, partCount: 1}`.
+- `POST …/upload/part-urls` → presigned PUT on the storage → ETag; `GET …/upload/parts` lists the part with its ETag and size.
+- `POST …/upload/complete` → 202 `{status: "processing"}`; the worker took it to `ready` in about 1 s.
+- `GET /videos/n9OtMwcFRRI` (no token) → 200 with `durationSeconds 6`, `1280x720`, `h264`/`aac`, `containerFormat "mov,mp4,m4a,3gp,3g2,mj2"`.
+- `thumbnailUrl` → 200 `image/jpeg`, a 1280x720 JPEG.
+- `streamUrl` with `Range: bytes=0-1023` → `206 Partial Content`, `Content-Range: bytes 0-1023/145463`, `Content-Type: video/mp4`.
+- `downloadUrl` → 200, `Content-Disposition: attachment; filename="n9OtMwcFRRI.mp4"`, body byte-identical to the original (`cmp`).
+- Row: `status ready`, `source_key videos/{id}/source`, `thumbnail_key videos/{id}/thumbnail.jpg`, metadata filled, `failure_reason` null.
+
+**Happy path, real WebM** (VP9, no audio, 4 s, 640x360, 81626 bytes): same flow, `ready` in about 1 s, `audioCodec null`, `containerFormat "matroska,webm"`, stream 206 and download with `Content-Type: video/webm`, download byte-identical.
+
+**Size limit.** `POST /videos` with `sizeBytes: 10737418241` (10 GiB + 1) → `422 UPLOAD_TOO_LARGE`, no row written.
+
+**10 GiB upload, sparse file** (`truncate -s 10G`, 0 KiB on disk; run once, after checking the disk had room for the 10 GiB object (26 GB free)):
+- `POST /videos` with `sizeBytes: 10737418240` → 201, `partCount 160` (64 MiB parts).
+- Part URLs in two batches (100 + 60); the 160 parts were PUT straight to the storage in 30 s.
+- During the upload the API kept answering `GET /` in about 1 ms, and the `nestjs-api` container memory stayed flat (698 → 728 MiB, dev watcher included): the API never holds the bytes.
+- `GET …/upload/parts`: 160 parts, 10737418240 bytes. `complete` → 202 `processing`.
+- The worker ran `ffprobe` on the presigned GET, failed 3 times (attempts with backoff) and marked the video `failed / PROCESSING_FAILED` (an all-zero file is not a video); `GET /videos/6vseq5rh_YM` → 404.
+- Clean-up: the 10 GiB source object was deleted from the bucket (`mcli rm`) and the sparse file removed; the storage volume went back to a few hundred KiB.
